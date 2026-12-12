@@ -47,7 +47,9 @@ jobs:
   # GitHub Pages — publish coverage + benchmark reports on push to master
   # ═══════════════════════════════════════════════════════════════════════
   deploy-pages:
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    # Branch pushes only: a tag build points at a commit that master has already
+    # published, and the `github-pages` environment rejects tag deployments.
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
     needs: [quality-node22, browser-test]
     runs-on: ubuntu-latest
     timeout-minutes: 20
