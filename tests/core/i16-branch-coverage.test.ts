@@ -4,11 +4,13 @@
 import { describe, it, expect } from "vitest";
 import { Drain } from "../../src/core/Drain.js";
 import { JaccardDrain } from "../../src/core/JaccardDrain.js";
-import { DrainBase } from "../../src/core/DrainBase.js";
 import { MatchStrategy, ChangeType } from "../../src/core/types.js";
 import { TemplateMiner } from "../../src/TemplateMiner.js";
 import { TemplateMinerConfig } from "../../src/TemplateMinerConfig.js";
-import { PositionWiseSimilarity, SimilarityStrategyChain } from "../../src/core/SimilarityStrategy.js";
+import {
+  PositionWiseSimilarity,
+  SimilarityStrategyChain,
+} from "../../src/core/SimilarityStrategy.js";
 import { RoundRobinPool } from "../../src/RoundRobinPool.js";
 
 describe("DrainBase: custom similarity strategy", () => {
@@ -72,7 +74,10 @@ describe("TemplateMiner: config edges", () => {
   });
 
   it("should handle AEL similarity config path", () => {
-    const config = TemplateMinerConfig.from({ enableAELSimilarity: true, maxDiffRatio: 0.5 });
+    const config = TemplateMinerConfig.from({
+      enableAELSimilarity: true,
+      maxDiffRatio: 0.5,
+    });
     const miner = new TemplateMiner({ config });
     miner.addLogMessage("user alice logged in");
     const result = miner.addLogMessage("admin bob logged out");
@@ -80,7 +85,10 @@ describe("TemplateMiner: config edges", () => {
   });
 
   it("should handle cluster merge config path", () => {
-    const config = TemplateMinerConfig.from({ enableClusterMerge: true, clusterMergePercent: 0.5 });
+    const config = TemplateMinerConfig.from({
+      enableClusterMerge: true,
+      clusterMergePercent: 0.5,
+    });
     const miner = new TemplateMiner({ config });
     miner.addLogMessage("template A value 1");
     miner.addLogMessage("template A value 2");

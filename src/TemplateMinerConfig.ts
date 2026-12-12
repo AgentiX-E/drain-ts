@@ -2,11 +2,8 @@ import type { AbstractMaskingInstruction } from "./masker/MaskingInstruction.js"
 import { MaskingInstruction as MaskingInstructionClass } from "./masker/MaskingInstruction.js";
 import type { TemplatePatternStrategy } from "./core/TemplatePatternStrategy.js";
 import {
-  AffixPreservingStrategy,
-  ExactMatchStrategy,
-  FullTokenParameterizationStrategy,
-  RegexParameterizationStrategy,
-  TemplatePatternStrategyChain,
+  buildStrategyChain as buildStrategyChainFromOptions,
+  type TemplatePatternStrategyChain,
 } from "./core/TemplatePatternStrategy.js";
 import type { TokenNormalizer } from "./core/TokenNormalizer.js";
 
@@ -342,7 +339,13 @@ export class TemplateMinerConfig {
     // [DRAIN]
     const drain = sections["DRAIN"] ?? sections["drain"] ?? {};
     if (drain["engine"] !== undefined) {
-      config.engine = drain["engine"] as "Drain" | "JaccardDrain";
+      const engine = drain["engine"];
+      if (engine !== "Drain" && engine !== "JaccardDrain") {
+        throw new Error(
+          `[DRAIN] engine must be "Drain" or "JaccardDrain", got "${engine}"`,
+        );
+      }
+      config.engine = engine;
     }
     if (drain["sim_th"] !== undefined) config.simTh = Number(drain["sim_th"]);
     if (drain["depth"] !== undefined) config.depth = Number(drain["depth"]);
@@ -353,17 +356,19 @@ export class TemplateMinerConfig {
       config.maxClusters = Number.isNaN(v) ? null : v;
     }
     if (drain["extra_delimiters"] !== undefined) {
-      config.drainExtraDelimiters = parseJsonArray(drain["extra_delimiters"]) as string[];
+      config.drainExtraDelimiters = parseJsonArray(
+        drain["extra_delimiters"],
+      ) as string[];
     }
     if (drain["parametrize_numeric_tokens"] !== undefined) {
-      config.parametrizeNumericTokens =
-        drain["parametrize_numeric_tokens"] === "True" ||
-        drain["parametrize_numeric_tokens"] === "true";
+      config.parametrizeNumericTokens = parseBool(
+        drain["parametrize_numeric_tokens"],
+      );
     }
     if (drain["enable_affix_preserving"] !== undefined) {
-      config.enableAffixPreserving =
-        drain["enable_affix_preserving"] === "True" ||
-        drain["enable_affix_preserving"] === "true";
+      config.enableAffixPreserving = parseBool(
+        drain["enable_affix_preserving"],
+      );
     }
     if (drain["min_affix_length"] !== undefined) {
       config.minAffixLength = Number(drain["min_affix_length"]);
@@ -373,12 +378,16 @@ export class TemplateMinerConfig {
     const masking = sections["MASKING"] ?? sections["masking"] ?? {};
     if (masking["masking"] !== undefined) {
       const instructions = parseJsonArray(masking["masking"]);
-      config.maskingInstructions = (instructions as Array<{ regex_pattern: string; mask_with: string }>).map(
+      config.maskingInstructions = (
+        instructions as Array<{ regex_pattern: string; mask_with: string }>
+      ).map(
         (mi) => new MaskingInstructionClass(mi.regex_pattern, mi.mask_with),
       );
     }
-    if (masking["mask_prefix"] !== undefined) config.maskPrefix = masking["mask_prefix"];
-    if (masking["mask_suffix"] !== undefined) config.maskSuffix = masking["mask_suffix"];
+    if (masking["mask_prefix"] !== undefined)
+      config.maskPrefix = masking["mask_prefix"];
+    if (masking["mask_suffix"] !== undefined)
+      config.maskSuffix = masking["mask_suffix"];
     if (masking["parameter_extraction_cache_capacity"] !== undefined) {
       config.parameterExtractionCacheCapacity = Number(
         masking["parameter_extraction_cache_capacity"],
@@ -388,18 +397,18 @@ export class TemplateMinerConfig {
     // [SNAPSHOT]
     const snap = sections["SNAPSHOT"] ?? sections["snapshot"] ?? {};
     if (snap["snapshot_interval_minutes"] !== undefined) {
-      config.snapshotIntervalMinutes = Number(snap["snapshot_interval_minutes"]);
+      config.snapshotIntervalMinutes = Number(
+        snap["snapshot_interval_minutes"],
+      );
     }
     if (snap["compress_state"] !== undefined) {
-      config.snapshotCompressState =
-        snap["compress_state"] === "True" || snap["compress_state"] === "true";
+      config.snapshotCompressState = parseBool(snap["compress_state"]);
     }
 
     // [PROFILING]
     const prof = sections["PROFILING"] ?? sections["profiling"] ?? {};
     if (prof["enabled"] !== undefined) {
-      config.profilingEnabled =
-        prof["enabled"] === "True" || prof["enabled"] === "true";
+      config.profilingEnabled = parseBool(prof["enabled"]);
     }
     if (prof["report_sec"] !== undefined) {
       config.profilingReportSec = Number(prof["report_sec"]);
@@ -413,42 +422,21 @@ export class TemplateMinerConfig {
   /**
    * Builds the template pattern strategy chain based on configuration.
    *
-   * Priority order:
-   * 1. Custom strategies (if provided) — use as-is
-   * 2. Built from options: Exact → [Regex] → [AffixPreserving] → FullToken
+   * Delegates to the shared {@link buildStrategyChain} helper, which is also
+   * used by `DrainBase` — the two paths previously carried identical copies of
+   * this logic and could silently diverge.
+   *
+   * Priority order: Exact → [Regex] → [AffixPreserving] → FullToken
    *
    * @returns Configured strategy chain
    */
   buildStrategyChain(): TemplatePatternStrategyChain {
-    // If custom strategies provided, use them directly
-    if (this.templatePatternStrategies) {
-      return new TemplatePatternStrategyChain().registerAll(
-        this.templatePatternStrategies,
-      );
-    }
-
-    // Build from configuration options
-    const chain = new TemplatePatternStrategyChain();
-
-    // Always register exact match (highest priority)
-    chain.register(new ExactMatchStrategy());
-
-    // Register regex patterns if provided
-    if (this.customRegexPatterns.length > 0) {
-      chain.register(
-        new RegexParameterizationStrategy(this.customRegexPatterns),
-      );
-    }
-
-    // Register affix-preserving if enabled
-    if (this.enableAffixPreserving) {
-      chain.register(new AffixPreservingStrategy(this.minAffixLength));
-    }
-
-    // Always register full-token fallback (lowest priority)
-    chain.register(new FullTokenParameterizationStrategy());
-
-    return chain;
+    return buildStrategyChainFromOptions({
+      strategies: this.templatePatternStrategies,
+      enableAffixPreserving: this.enableAffixPreserving,
+      minAffixLength: this.minAffixLength,
+      customRegexPatterns: this.customRegexPatterns,
+    });
   }
 }
 
@@ -463,15 +451,46 @@ export class TemplateMinerConfig {
  * - [Section] headers (case-insensitive)
  * - key = value assignments
  * - # and ; comment lines
- * - Multi-line values (continuation via indentation)
+ * - Multi-line values: a line that starts with whitespace continues the
+ *   previous value (Python `configparser` semantics), and so does any line
+ *   while the accumulated value still has unbalanced brackets — which is how
+ *   Drain3 ini files spread JSON arrays over several lines
  * - Empty lines
  */
 function parseIni(content: string): Record<string, Record<string, string>> {
   const sections: Record<string, Record<string, string>> = {};
   let currentSection: string | null = null;
+  /** Key that a continuation line would append to. */
+  let lastKey: string | null = null;
+  /** Value accumulated so far for `lastKey` ("" when no key is pending). */
+  let lastValue = "";
 
   for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
+    const trimmedLine = rawLine.trim();
+    const isOpenBracketValue = hasUnclosedArray(lastValue);
+
+    // A continuation line is indented, or belongs to a value that still has
+    // unterminated brackets (multi-line JSON array).
+    const isContinuation =
+      lastKey !== null &&
+      trimmedLine.length > 0 &&
+      !trimmedLine.startsWith("#") &&
+      !trimmedLine.startsWith(";") &&
+      !/^\[.+\]$/.test(trimmedLine) &&
+      (isOpenBracketValue ||
+        (rawLine.length > 0 &&
+          (rawLine.startsWith(" ") || rawLine.startsWith("\t"))));
+
+    if (isContinuation) {
+      // `currentSection` is set whenever `lastKey` is set, so both assertions
+      // below hold by construction.
+      const section = sections[currentSection!]!;
+      lastValue = `${lastValue} ${trimmedLine}`.trim();
+      section[lastKey!] = lastValue;
+      continue;
+    }
+
+    const line = trimmedLine;
 
     // Skip empty lines and comments
     if (!line || line.startsWith("#") || line.startsWith(";")) continue;
@@ -480,6 +499,8 @@ function parseIni(content: string): Record<string, Record<string, string>> {
     const sectionMatch = line.match(/^\[(.+)\]$/);
     if (sectionMatch) {
       currentSection = sectionMatch[1]!.trim();
+      lastKey = null;
+      lastValue = "";
       if (!sections[currentSection]) {
         sections[currentSection] = {};
       }
@@ -490,18 +511,62 @@ function parseIni(content: string): Record<string, Record<string, string>> {
     const eqIdx = line.indexOf("=");
     if (eqIdx > 0 && currentSection) {
       const key = line.slice(0, eqIdx).trim();
-      let value = line.slice(eqIdx + 1).trim();
-
-      // Handle JSON array continuation (multi-line masking value)
-      if (value.startsWith("[") && !value.endsWith("]")) {
-        // Placeholder: single-line JSON arrays are supported.
-        // Multi-line JSON arrays (split across lines) are a TODO.
-      }
+      const value = line.slice(eqIdx + 1).trim();
       sections[currentSection]![key] = value;
+      lastKey = key;
+      lastValue = value;
     }
   }
 
   return sections;
+}
+
+/**
+ * Returns true when the value is a JSON array that is still open.
+ *
+ * Only square brackets are tracked, and only when the value starts with `[`:
+ * that is exactly the Drain3 ini form for multi-line `masking = [ ... ]`
+ * values. Other values that merely contain braces (for example a `{{` mask
+ * prefix) must not swallow the following line.
+ */
+function hasUnclosedArray(value: string): boolean {
+  const trimmed = value.trimStart();
+  if (!trimmed.startsWith("[")) return false;
+
+  let depth = 0;
+  let inString = false;
+
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i]!;
+    if (ch === "\\") {
+      i++; // skip escaped character
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === "[") depth++;
+    else if (ch === "]") depth--;
+  }
+
+  return depth > 0;
+}
+
+/**
+ * Parses an INI boolean.
+ *
+ * Python's `configparser.getboolean()` (used by Drain3) accepts
+ * `1/yes/true/on` and `0/no/false/off` case-insensitively. Accepting only
+ * `"True"`/`"true"` silently turned `on`/`yes`/`1` into `false`.
+ *
+ * @param raw - Raw INI value.
+ * @returns The parsed boolean; anything unrecognized is treated as `false`.
+ */
+function parseBool(raw: string): boolean {
+  const value = raw.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes" || value === "on";
 }
 
 /**

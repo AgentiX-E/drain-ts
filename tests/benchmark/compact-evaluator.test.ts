@@ -4,8 +4,10 @@ import { describe, it, expect } from "vitest";
 describe("evaluateCompact edge cases", () => {
   it("handles empty data", () => {
     const r = evaluateCompact({
-      gtTemplateIds: [], clusterIds: [],
-      gtTemplateTokens: new Map(), parsedTemplateTokens: new Map(),
+      gtTemplateIds: [],
+      clusterIds: [],
+      gtTemplateTokens: new Map(),
+      parsedTemplateTokens: new Map(),
       totalMessages: 0,
     });
     expect(r.groupAccuracy).toBe(1.0);

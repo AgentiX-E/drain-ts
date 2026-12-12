@@ -1,0 +1,23 @@
+# pnpm workspace configuration.
+#
+# This is a single-package repository, but this file is required for settings
+# that can no longer live in `package.json`: pnpm >= 10.34 ignores the
+# deprecated `pnpm` field, which silently changed the lockfile configuration
+# hash and broke `--frozen-lockfile` installs in CI.
+packages:
+  - "."
+
+# Pin transitive dependencies that carry published advisories. All of them are
+# development-only (build/test tooling), but pinning keeps `pnpm audit` clean
+# and makes the dependency tree reproducible.
+overrides:
+  esbuild: 0.28.2
+  brace-expansion: 1.1.21
+  cross-spawn: 7.1.1
+  js-yaml: 4.3.2
+  source-map-js: 1.2.2
+
+# Only esbuild needs to run install scripts (it selects/downloads its platform
+# binary). Everything else is pure JS and must not execute postinstall code.
+onlyBuiltDependencies:
+  - esbuild

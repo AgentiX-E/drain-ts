@@ -27,6 +27,8 @@ import { Transform, type TransformCallback } from "node:stream";
 import { TemplateMiner } from "./TemplateMiner.js";
 import type { TemplateMinerConfig } from "./TemplateMinerConfig.js";
 import type { PersistenceHandler } from "./persistence/PersistenceHandler.js";
+import type { AddLogResult } from "./core/types.js";
+import { toError } from "./util/errors.js";
 
 /**
  * Options for `DrainStream`.
@@ -69,6 +71,7 @@ export interface DrainStreamOptions {
  */
 export class DrainStream extends Transform {
   private readonly _miner: TemplateMiner;
+  private readonly _objectMode: boolean;
   private _buffer: string = "";
   private _lineCount: number = 0;
 
@@ -78,12 +81,18 @@ export class DrainStream extends Transform {
    * @param options - Configuration for the underlying TemplateMiner.
    */
   constructor(options: DrainStreamOptions = {}) {
+    const objectMode = options.objectMode !== false;
     super({
-      readableObjectMode: options.objectMode !== false,
+      readableObjectMode: objectMode,
       writableObjectMode: false, // always accept Buffer/string input
     });
 
-    const minerOpts: { config?: TemplateMinerConfig; persistenceHandler?: PersistenceHandler | null } = {
+    this._objectMode = objectMode;
+
+    const minerOpts: {
+      config?: TemplateMinerConfig;
+      persistenceHandler?: PersistenceHandler | null;
+    } = {
       persistenceHandler: options.persistenceHandler ?? null,
     };
     if (options.config) minerOpts.config = options.config;
@@ -116,6 +125,18 @@ export class DrainStream extends Transform {
   // Transform implementation
   // ============================================================
 
+  /**
+   * Emits one result.
+   *
+   * In object mode the `AddLogResult` object is pushed as-is. In string mode
+   * (readable side not in object mode) a newline-delimited JSON string is
+   * pushed — pushing an object in that mode makes Node throw
+   * `ERR_INVALID_ARG_TYPE`.
+   */
+  private _emitResult(result: AddLogResult): void {
+    this.push(this._objectMode ? result : `${JSON.stringify(result)}\n`);
+  }
+
   override _transform(
     chunk: Buffer | string,
     _encoding: BufferEncoding,
@@ -123,25 +144,32 @@ export class DrainStream extends Transform {
   ): void {
     try {
       const data = typeof chunk === "string" ? chunk : chunk.toString("utf-8");
-      this._buffer += data;
+      const buffer = this._buffer + data;
 
-      // Process complete lines
-      const lines = this._buffer.split("\n");
-      // Last element may be incomplete — keep in buffer
-      this._buffer = lines.pop() ?? "";
+      // Only complete lines are processed; a trailing partial line stays in
+      // the buffer until the next chunk (or `_flush`).
+      const lastNewline = buffer.lastIndexOf("\n");
+      if (lastNewline === -1) {
+        // No line terminator in the buffer — nothing to emit yet
+        this._buffer = buffer;
+        callback();
+        return;
+      }
 
-      for (const line of lines) {
+      this._buffer = buffer.slice(lastNewline + 1);
+
+      for (const line of buffer.slice(0, lastNewline).split("\n")) {
         const trimmed = line.trim();
         if (!trimmed) continue; // skip empty lines
 
         const result = this._miner.addLogMessage(trimmed);
         this._lineCount++;
-        this.push(result);
+        this._emitResult(result);
       }
 
       callback();
     } catch (err) {
-      callback(err instanceof Error ? err : new Error(String(err)));
+      callback(toError(err));
     }
   }
 
@@ -152,11 +180,11 @@ export class DrainStream extends Transform {
       if (trimmed) {
         const result = this._miner.addLogMessage(trimmed);
         this._lineCount++;
-        this.push(result);
+        this._emitResult(result);
       }
       callback();
     } catch (err) {
-      callback(err instanceof Error ? err : new Error(String(err)));
+      callback(toError(err));
     }
   }
 }
@@ -172,6 +200,7 @@ export function createDrainStream(
 ): DrainStream {
   const opts: DrainStreamOptions = {};
   if (config) opts.config = config;
-  if (persistenceHandler !== undefined) opts.persistenceHandler = persistenceHandler;
+  if (persistenceHandler !== undefined)
+    opts.persistenceHandler = persistenceHandler;
   return new DrainStream(opts);
 }

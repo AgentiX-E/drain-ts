@@ -41,10 +41,7 @@ import * as https from "node:https";
 import { TemplateMiner } from "../src/TemplateMiner.js";
 import { TemplateMinerConfig } from "../src/TemplateMinerConfig.js";
 import { EXTENDED_MASKING_INSTRUCTIONS } from "../src/masker/presets.js";
-import {
-  evaluateCompact,
-  type CompactEvalData,
-} from "./evaluator.js";
+import { evaluateCompact, type EvaluationResult } from "./evaluator.js";
 
 // Catch unhandled exceptions for debugging
 process.on("uncaughtException", (err) => {
@@ -95,135 +92,152 @@ const FULL_DATASETS: FullDatasetDescriptor[] = [
   {
     name: "HDFS",
     logUrl: "https://zenodo.org/records/8275861/files/HDFS.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/HDFS.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/HDFS.log_structured.csv?download=1",
     category: "Distributed Systems",
-    targetGA: 0.990,
+    targetGA: 0.99,
     targetPTA: 0.7,
   },
   {
     name: "Hadoop",
     logUrl: "https://zenodo.org/records/8275861/files/Hadoop.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/Hadoop.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/Hadoop.log_structured.csv?download=1",
     category: "Distributed Systems",
-    targetGA: 0.940,
+    targetGA: 0.94,
     targetPTA: 0.74,
   },
   {
     name: "Spark",
     logUrl: "https://zenodo.org/records/8275861/files/Spark.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/Spark.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/Spark.log_structured.csv?download=1",
     category: "Distributed Systems",
-    targetGA: 0.910,
+    targetGA: 0.91,
     targetPTA: 0.7,
   },
   {
     name: "OpenStack",
     logUrl: "https://zenodo.org/records/8275861/files/OpenStack.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/OpenStack.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/OpenStack.log_structured.csv?download=1",
     category: "Distributed Systems",
-    targetGA: 0.850,
+    targetGA: 0.85,
     targetPTA: 0.67,
     disableMasking: true,
   },
   {
     name: "Zookeeper",
     logUrl: "https://zenodo.org/records/8275861/files/Zookeeper.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/Zookeeper.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/Zookeeper.log_structured.csv?download=1",
     category: "Distributed Systems",
-    targetGA: 0.980,
+    targetGA: 0.98,
     targetPTA: 0.75,
   },
   // ===================== Supercomputers =====================
   {
     name: "BGL",
     logUrl: "https://zenodo.org/records/8275861/files/BGL.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/BGL.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/BGL.log_structured.csv?download=1",
     category: "Supercomputers",
-    targetGA: 0.960,
+    targetGA: 0.96,
     targetPTA: 0.76,
   },
   {
     name: "HPC",
     logUrl: "https://zenodo.org/records/8275861/files/HPC.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/HPC.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/HPC.log_structured.csv?download=1",
     category: "Supercomputers",
-    targetGA: 0.930,
+    targetGA: 0.93,
     targetPTA: 0.8,
   },
   {
     name: "Thunderbird",
-    logUrl: "https://zenodo.org/records/8275861/files/Thunderbird.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/Thunderbird.log_structured.csv?download=1",
+    logUrl:
+      "https://zenodo.org/records/8275861/files/Thunderbird.log?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/Thunderbird.log_structured.csv?download=1",
     category: "Supercomputers",
-    targetGA: 0.940,
+    targetGA: 0.94,
     targetPTA: 0.76,
   },
   // ===================== Operating Systems =====================
   {
     name: "Linux",
     logUrl: "https://zenodo.org/records/8275861/files/Linux.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/Linux.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/Linux.log_structured.csv?download=1",
     category: "Operating Systems",
-    targetGA: 0.750,
+    targetGA: 0.75,
     targetPTA: 0.65,
   },
   {
     name: "Mac",
     logUrl: "https://zenodo.org/records/8275861/files/Mac.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/Mac.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/Mac.log_structured.csv?download=1",
     category: "Operating Systems",
-    targetGA: 0.850,
+    targetGA: 0.85,
     targetPTA: 0.7,
   },
   {
     name: "Windows",
     logUrl: "https://zenodo.org/records/8275861/files/Windows.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/Windows.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/Windows.log_structured.csv?download=1",
     category: "Operating Systems",
-    targetGA: 0.990,
+    targetGA: 0.99,
     targetPTA: 0.8,
   },
   // ===================== Server Applications =====================
   {
     name: "Apache",
     logUrl: "https://zenodo.org/records/8275861/files/Apache.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/Apache.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/Apache.log_structured.csv?download=1",
     category: "Server Applications",
-    targetGA: 0.990,
+    targetGA: 0.99,
     targetPTA: 0.78,
   },
   {
     name: "OpenSSH",
     logUrl: "https://zenodo.org/records/8275861/files/OpenSSH.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/OpenSSH.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/OpenSSH.log_structured.csv?download=1",
     category: "Server Applications",
-    targetGA: 0.880,
+    targetGA: 0.88,
     targetPTA: 0.75,
   },
   // ===================== Mobile Systems =====================
   {
     name: "Android",
     logUrl: "https://zenodo.org/records/8275861/files/Android.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/Android.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/Android.log_structured.csv?download=1",
     category: "Mobile Systems",
-    targetGA: 0.900,
+    targetGA: 0.9,
     targetPTA: 0.66,
   },
   {
     name: "HealthApp",
     logUrl: "https://zenodo.org/records/8275861/files/HealthApp.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/HealthApp.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/HealthApp.log_structured.csv?download=1",
     category: "Mobile Systems",
-    targetGA: 0.850,
+    targetGA: 0.85,
     targetPTA: 0.7,
   },
   // ===================== Standalone Software =====================
   {
     name: "Proxifier",
     logUrl: "https://zenodo.org/records/8275861/files/Proxifier.log?download=1",
-    groundTruthUrl: "https://zenodo.org/records/8275861/files/Proxifier.log_structured.csv?download=1",
+    groundTruthUrl:
+      "https://zenodo.org/records/8275861/files/Proxifier.log_structured.csv?download=1",
     category: "Standalone Software",
-    targetGA: 0.700,
+    targetGA: 0.7,
     targetPTA: 0.66,
     drainExtraDelimiters: [","],
     disableMasking: true,
@@ -243,11 +257,13 @@ const FULL_DATASETS: FullDatasetDescriptor[] = [
 const SMOKE_DATASETS: FullDatasetDescriptor[] = [
   {
     name: "Proxifier",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Proxifier/Proxifier_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Proxifier/Proxifier_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Proxifier/Proxifier_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Proxifier/Proxifier_2k.log_structured.csv",
     category: "Standalone Software",
-    targetGA: 0.700,
-    targetPTA: 0.180,
+    targetGA: 0.7,
+    targetPTA: 0.18,
     drainExtraDelimiters: [","],
     disableMasking: true,
     enableAdjacentFusion: true,
@@ -266,29 +282,6 @@ const SMOKE_DATASETS: FullDatasetDescriptor[] = [
 // HTTP fetch helpers
 // ============================================================
 
-function fetchUrl(url: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const client = url.startsWith("https") ? https : http;
-    client
-      .get(url, { headers: { "User-Agent": "drain-ts-benchmark/2.0" } }, (res) => {
-        if (res.statusCode === 301 || res.statusCode === 302) {
-          const redirect = res.headers.location;
-          if (!redirect) { reject(new Error(`Redirect without Location for ${url}`)); return; }
-          fetchUrl(redirect).then(resolve, reject);
-          return;
-        }
-        if (res.statusCode !== 200) {
-          reject(new Error(`HTTP ${res.statusCode} for ${url}`));
-          return;
-        }
-        let data = "";
-        res.on("data", (chunk: Buffer) => (data += chunk.toString()));
-        res.on("end", () => resolve(data));
-      })
-      .on("error", reject);
-  });
-}
-
 /**
  * Streams CSV lines from a URL, avoiding the Node.js ~512MB string limit.
  * Yields one line at a time via callback. Used for large datasets (HDFS, Spark, Thunderbird).
@@ -301,46 +294,53 @@ function fetchUrlLines(
   return new Promise((resolve, reject) => {
     const client = url.startsWith("https") ? https : http;
     client
-      .get(url, { headers: { "User-Agent": "drain-ts-benchmark/2.0" } }, (res) => {
-        if (res.statusCode === 301 || res.statusCode === 302) {
-          const redirect = res.headers.location;
-          if (!redirect) { reject(new Error(`Redirect without Location for ${url}`)); return; }
-          fetchUrlLines(redirect, onLine, onHeader).then(resolve, reject);
-          return;
-        }
-        if (res.statusCode !== 200) {
-          reject(new Error(`HTTP ${res.statusCode} for ${url}`));
-          return;
-        }
-
-        let buffer = "";
-        let headerProcessed = false;
-
-        res.on("data", (chunk: Buffer) => {
-          buffer += chunk.toString();
-          const lines = buffer.split("\n");
-          // Last element may be incomplete — keep in buffer
-          buffer = lines.pop() ?? "";
-
-          for (const line of lines) {
-            if (!line.trim()) continue;
-            if (!headerProcessed) {
-              onHeader(line);
-              headerProcessed = true;
-              continue;
+      .get(
+        url,
+        { headers: { "User-Agent": "drain-ts-benchmark/2.0" } },
+        (res) => {
+          if (res.statusCode === 301 || res.statusCode === 302) {
+            const redirect = res.headers.location;
+            if (!redirect) {
+              reject(new Error(`Redirect without Location for ${url}`));
+              return;
             }
-            onLine(line);
+            fetchUrlLines(redirect, onLine, onHeader).then(resolve, reject);
+            return;
           }
-        });
+          if (res.statusCode !== 200) {
+            reject(new Error(`HTTP ${res.statusCode} for ${url}`));
+            return;
+          }
 
-        res.on("end", () => {
-          // Process remaining buffer
-          if (buffer.trim()) {
-            onLine(buffer);
-          }
-          resolve();
-        });
-      })
+          let buffer = "";
+          let headerProcessed = false;
+
+          res.on("data", (chunk: Buffer) => {
+            buffer += chunk.toString();
+            const lines = buffer.split("\n");
+            // Last element may be incomplete — keep in buffer
+            buffer = lines.pop() ?? "";
+
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              if (!headerProcessed) {
+                onHeader(line);
+                headerProcessed = true;
+                continue;
+              }
+              onLine(line);
+            }
+          });
+
+          res.on("end", () => {
+            // Process remaining buffer
+            if (buffer.trim()) {
+              onLine(buffer);
+            }
+            resolve();
+          });
+        },
+      )
       .on("error", reject);
   });
 }
@@ -351,18 +351,35 @@ function fetchUrlLines(
 
 function parseCsvLine(line: string): string[] {
   const fields: string[] = [];
-  let field = "", inQuotes = false, wasQuoted = false;
+  let field = "",
+    inQuotes = false,
+    wasQuoted = false;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i]!;
     if (inQuotes) {
       if (ch === '"') {
-        if (i + 1 < line.length && line[i + 1] === '"') { field += '"'; i++; }
-        else { inQuotes = false; wasQuoted = true; }
-      } else { field += ch; }
-    } else if (ch === '"' && field === "") { inQuotes = true; wasQuoted = false; }
-    else if (ch === ",") { fields.push(wasQuoted ? field : field.trim()); field = ""; wasQuoted = false; }
-    else if (ch === " " && (field === "" || wasQuoted)) { continue; }
-    else { field += ch; }
+        if (i + 1 < line.length && line[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+          wasQuoted = true;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"' && field === "") {
+      inQuotes = true;
+      wasQuoted = false;
+    } else if (ch === ",") {
+      fields.push(wasQuoted ? field : field.trim());
+      field = "";
+      wasQuoted = false;
+    } else if (ch === " " && (field === "" || wasQuoted)) {
+      continue;
+    } else {
+      field += ch;
+    }
   }
   fields.push(wasQuoted ? field : field.trim());
   return fields;
@@ -395,7 +412,11 @@ function parseCsvRow(line: string, header: CsvHeaderInfo): string[] {
   const trailingColCount = totalCols - contentIdx - 1;
   const contentEndIdx = fields.length - trailingColCount;
   const contentFragments = fields.slice(contentIdx, contentEndIdx);
-  return [...fields.slice(0, contentIdx), contentFragments.join(","), ...fields.slice(contentEndIdx)];
+  return [
+    ...fields.slice(0, contentIdx),
+    contentFragments.join(","),
+    ...fields.slice(contentEndIdx),
+  ];
 }
 
 // ============================================================
@@ -413,7 +434,10 @@ interface FullDataset {
   totalMessages: number;
 }
 
-async function loadDataset(gtUrl: string, localDir?: string | null): Promise<FullDataset> {
+async function loadDataset(
+  gtUrl: string,
+  localDir?: string | null,
+): Promise<FullDataset> {
   const messages: string[] = [];
   const gtTemplateIds: number[] = [];
   const templateTokensMap = new Map<number, string[]>();
@@ -430,8 +454,10 @@ async function loadDataset(gtUrl: string, localDir?: string | null): Promise<Ful
     const cols = parseCsvRow(line, header);
     const content = header.contentIdx >= 0 ? cols[header.contentIdx]! : "";
     const eventTemplate = cols[header.eventTemplateIdx]!;
-    const templateTokens = eventTemplate.length > 0
-      ? eventTemplate.split(/\s+/).filter((t: string) => t.length > 0) : [];
+    const templateTokens =
+      eventTemplate.length > 0
+        ? eventTemplate.split(/\s+/).filter((t: string) => t.length > 0)
+        : [];
     const templateKey = templateTokens.join(" ");
 
     let tid = templateKeyToId.get(templateKey);
@@ -453,7 +479,10 @@ async function loadDataset(gtUrl: string, localDir?: string | null): Promise<Ful
     if (!csvFile) throw new Error(`No _structured.csv found in ${localDir}`);
 
     const fileStream = fs.createReadStream(`${localDir}/${csvFile}`);
-    const rl = readline.createInterface({ input: fileStream, crlfDelay: Infinity });
+    const rl = readline.createInterface({
+      input: fileStream,
+      crlfDelay: Infinity,
+    });
     for await (const line of rl) {
       processLine(line);
     }
@@ -462,7 +491,12 @@ async function loadDataset(gtUrl: string, localDir?: string | null): Promise<Ful
   }
 
   if (!header) throw new Error("CSV must have header and data");
-  return { messages, gtTemplateIds, templateTokensMap, totalMessages: messages.length };
+  return {
+    messages,
+    gtTemplateIds,
+    templateTokensMap,
+    totalMessages: messages.length,
+  };
 }
 
 // ============================================================
@@ -484,22 +518,42 @@ interface BenchmarkRow {
   durationMs: number;
 }
 
-async function runDataset(ds: FullDatasetDescriptor, localDir?: string | null): Promise<BenchmarkRow> {
-  let { messages, gtTemplateIds, templateTokensMap, totalMessages } = await loadDataset(ds.groundTruthUrl, localDir);
+async function runDataset(
+  ds: FullDatasetDescriptor,
+  localDir?: string | null,
+): Promise<BenchmarkRow> {
+  const { messages, gtTemplateIds, templateTokensMap, totalMessages } =
+    await loadDataset(ds.groundTruthUrl, localDir);
 
   const miner = new TemplateMiner({
     config: TemplateMinerConfig.from({
       simTh: 0.4,
       depth: 4,
       maxChildren: 100,
-      maskingInstructions: ds.disableMasking ? [] : [...EXTENDED_MASKING_INSTRUCTIONS],
-      ...(ds.drainExtraDelimiters ? { drainExtraDelimiters: [...ds.drainExtraDelimiters] } : {}),
-      ...(ds.enableAdjacentFusion !== undefined ? { enableAdjacentFusion: ds.enableAdjacentFusion } : {}),
-      ...(ds.regexCollapsePatterns !== undefined ? { regexCollapsePatterns: [...ds.regexCollapsePatterns] } : {}),
-      ...(ds.enableAELSimilarity !== undefined ? { enableAELSimilarity: ds.enableAELSimilarity } : {}),
-      ...(ds.maxDiffRatio !== undefined ? { maxDiffRatio: ds.maxDiffRatio } : {}),
-      ...(ds.enableClusterMerge !== undefined ? { enableClusterMerge: ds.enableClusterMerge } : {}),
-      ...(ds.clusterMergePercent !== undefined ? { clusterMergePercent: ds.clusterMergePercent } : {}),
+      maskingInstructions: ds.disableMasking
+        ? []
+        : [...EXTENDED_MASKING_INSTRUCTIONS],
+      ...(ds.drainExtraDelimiters
+        ? { drainExtraDelimiters: [...ds.drainExtraDelimiters] }
+        : {}),
+      ...(ds.enableAdjacentFusion !== undefined
+        ? { enableAdjacentFusion: ds.enableAdjacentFusion }
+        : {}),
+      ...(ds.regexCollapsePatterns !== undefined
+        ? { regexCollapsePatterns: [...ds.regexCollapsePatterns] }
+        : {}),
+      ...(ds.enableAELSimilarity !== undefined
+        ? { enableAELSimilarity: ds.enableAELSimilarity }
+        : {}),
+      ...(ds.maxDiffRatio !== undefined
+        ? { maxDiffRatio: ds.maxDiffRatio }
+        : {}),
+      ...(ds.enableClusterMerge !== undefined
+        ? { enableClusterMerge: ds.enableClusterMerge }
+        : {}),
+      ...(ds.clusterMergePercent !== undefined
+        ? { clusterMergePercent: ds.clusterMergePercent }
+        : {}),
     }),
   });
 
@@ -509,46 +563,43 @@ async function runDataset(ds: FullDatasetDescriptor, localDir?: string | null): 
 
   const startTime = performance.now();
 
-  // Process all messages — store clusterId + templateMined per position
-  let clusterIds = new Array<number>(messages.length);
-  let templatesMined = new Array<string>(messages.length);
+  // Process all messages. Only the assigned cluster ID is retained per message
+  // (in a typed array): the evaluation is template-based, so keeping a rendered
+  // template string per message — as this loop previously did — cost several
+  // GB of heap on datasets such as Thunderbird (16.6M messages) and defeated
+  // the purpose of the compact evaluation API.
+  const clusterIds = new Int32Array(messages.length);
   for (let i = 0; i < messages.length; i++) {
     const result = miner.addLogMessage(messages[i]!);
     clusterIds[i] = result.clusterId;
-    templatesMined[i] = result.templateMined;
     if ((i + 1) % 100000 === 0) {
-      process.stdout.write(`  ${i + 1}/${messages.length} (${((i + 1) / messages.length * 100).toFixed(1)}%)\r`);
+      process.stdout.write(
+        `  ${i + 1}/${messages.length} (${(((i + 1) / messages.length) * 100).toFixed(1)}%)\r`,
+      );
     }
   }
 
-  // Reconstruct evaluation arrays and evaluate
   const durationMs = performance.now() - startTime;
-  let evalResult;
+
+  let evalResult: EvaluationResult | null;
   try {
     miner.mergeClusters();
-    
-    // Build evaluation arrays from compact data + per-message templatesMined
-    type GE = { logLine: string; templateTokens: string[]; templateId: number };
-    type PE = { clusterId: number; templateTokens: string[] };
-    const groundTruth: GE[] = new Array(totalMessages);
-    const parsed: PE[] = new Array(totalMessages);
-    
-    for (let i = 0; i < totalMessages; i++) {
-      const tid = gtTemplateIds[i]!;
-      groundTruth[i] = { logLine: "", templateTokens: templateTokensMap.get(tid) ?? [], templateId: tid };
-      parsed[i] = { clusterId: clusterIds[i]!, templateTokens: templatesMined[i]!.split(" ") };
+
+    // Final template per cluster (post-merge) is what the metrics compare.
+    const parsedTemplateTokens = new Map<number, readonly string[]>();
+    for (const [clusterId, cluster] of miner.drain.idToCluster) {
+      parsedTemplateTokens.set(clusterId, cluster.logTemplateTokens);
     }
-    
-    // Free compact data
-    (gtTemplateIds as unknown) = undefined;
-    (clusterIds as unknown) = undefined;
-    (templatesMined as unknown) = undefined;
-    (messages as unknown) = undefined;
-    
-    const { evaluate } = await import("./evaluator.js");
-    evalResult = evaluate(groundTruth as any, parsed as any);
-  } catch (e: any) {
-    process.stderr.write(`[eval] failed: ${e.message}\n`);
+
+    evalResult = evaluateCompact({
+      gtTemplateIds,
+      clusterIds,
+      gtTemplateTokens: templateTokensMap,
+      parsedTemplateTokens,
+      totalMessages,
+    });
+  } catch (e) {
+    process.stderr.write(`[eval] failed: ${(e as Error).message}\n`);
     evalResult = null;
   }
 
@@ -560,8 +611,12 @@ async function runDataset(ds: FullDatasetDescriptor, localDir?: string | null): 
       totalMessages: count,
       gtTemplates: 0,
       parserClusters: 0,
-      ga: 0, fga: 0, pta: 0, fta: 0,
-      gaPass: false, ptaPass: false,
+      ga: 0,
+      fga: 0,
+      pta: 0,
+      fta: 0,
+      gaPass: false,
+      ptaPass: false,
       durationMs: performance.now() - startTime,
     };
   }
@@ -588,9 +643,7 @@ async function runDataset(ds: FullDatasetDescriptor, localDir?: string | null): 
 
 function printResults(rows: BenchmarkRow[]): void {
   if (rows.length === 0) return;
-  console.log(
-    "\n" + "═".repeat(105),
-  );
+  console.log("\n" + "═".repeat(105));
   console.log(
     `  ${"Dataset".padEnd(14)} ${"Category".padEnd(20)} ${"GA".padStart(8)} ${"FGA".padStart(8)} ${"PTA".padStart(8)} ${"FTA".padStart(8)} ${"GA Pass".padStart(8)} ${"PTA Pass".padStart(8)} ${"Time".padStart(8)} ${"Messages".padStart(10)}`,
   );
@@ -603,9 +656,10 @@ function printResults(rows: BenchmarkRow[]): void {
   for (const r of rows) {
     const gaPass = r.gaPass ? "✓" : "✗";
     const ptaPass = r.ptaPass ? "✓" : "✗";
-    const timeStr = r.durationMs > 60000
-      ? `${(r.durationMs / 60000).toFixed(1)}m`
-      : `${(r.durationMs / 1000).toFixed(1)}s`;
+    const timeStr =
+      r.durationMs > 60000
+        ? `${(r.durationMs / 60000).toFixed(1)}m`
+        : `${(r.durationMs / 1000).toFixed(1)}s`;
     console.log(
       `  ${r.dataset.padEnd(14)} ${r.category.padEnd(20)} ${r.ga.toFixed(4).padStart(8)} ${r.fga.toFixed(4).padStart(8)} ${r.pta.toFixed(4).padStart(8)} ${r.fta.toFixed(4).padStart(8)} ${gaPass.padStart(8)} ${ptaPass.padStart(8)} ${timeStr.padStart(8)} ${r.totalMessages.toLocaleString().padStart(10)}`,
     );
@@ -615,11 +669,15 @@ function printResults(rows: BenchmarkRow[]): void {
   }
 
   console.log("─".repeat(105));
-  console.log(`  AVERAGE${"".padEnd(34)} ${(totalGA / rows.length).toFixed(4).padStart(8)}`);
+  console.log(
+    `  AVERAGE${"".padEnd(34)} ${(totalGA / rows.length).toFixed(4).padStart(8)}`,
+  );
   console.log("═".repeat(105));
 
   const allPass = gaFailCount === 0 && ptaFailCount === 0;
-  console.log(`\n  Result: ${allPass ? "✅ ALL TARGETS MET" : `❌ ${gaFailCount + ptaFailCount} targets not met`}`);
+  console.log(
+    `\n  Result: ${allPass ? "✅ ALL TARGETS MET" : `❌ ${gaFailCount + ptaFailCount} targets not met`}`,
+  );
 }
 
 // ============================================================
@@ -653,7 +711,9 @@ async function main(): Promise<void> {
     }
     console.log(`🏗️  Full dataset mode: ${datasetArg}`);
   } else {
-    console.log("Usage: npx tsx benchmark/run-full.ts [--all | --smoke | <dataset>]");
+    console.log(
+      "Usage: npx tsx benchmark/run-full.ts [--all | --smoke | <dataset>]",
+    );
     console.log("  --all    Run all 16 full datasets (Loghub-2.0)");
     console.log("  --smoke  Smoke test with 2k Proxifier (CI-compatible)");
     console.log("  <name>   Run a single full dataset");
@@ -670,7 +730,9 @@ async function main(): Promise<void> {
     try {
       const row = await runDataset(ds, dataDir);
       results.push(row);
-      process.stdout.write(`GA=${row.ga.toFixed(4)} clusters=${row.parserClusters}\n`);
+      process.stdout.write(
+        `GA=${row.ga.toFixed(4)} clusters=${row.parserClusters}\n`,
+      );
     } catch (err) {
       const msg = (err as Error).message;
       process.stdout.write(`FAILED: ${msg}\n`);

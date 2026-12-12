@@ -162,7 +162,9 @@ describe("AbstractMaskingInstruction", () => {
     }
     const m = new CustomMasker("NAME");
     expect(m.maskName).toBe("NAME");
-    expect(m.mask("Hello Alice and Bob", "<", ">")).toBe("Hello <NAME> and <NAME>");
+    expect(m.mask("Hello Alice and Bob", "<", ">")).toBe(
+      "Hello <NAME> and <NAME>",
+    );
   });
 
   it("should be usable in LogMasker alongside regex masks", () => {
@@ -172,7 +174,9 @@ describe("AbstractMaskingInstruction", () => {
       }
     }
     const masker = new LogMasker([new CustomMasker("HANDLE")], "<", ">");
-    expect(masker.mask("user @alice and @bob")).toBe("user <HANDLE> and <HANDLE>");
+    expect(masker.mask("user @alice and @bob")).toBe(
+      "user <HANDLE> and <HANDLE>",
+    );
   });
 });
 
@@ -180,7 +184,9 @@ describe("AbstractMaskingInstruction: validation", () => {
   it("should throw on empty maskName", () => {
     expect(() => {
       class Bad extends AbstractMaskingInstruction {
-        mask() { return ""; }
+        mask() {
+          return "";
+        }
       }
       new Bad("");
     }).toThrow("maskName must be non-empty");

@@ -51,11 +51,7 @@ export {
 } from "./persistence/index.js";
 
 // Profiling
-export {
-  type Profiler,
-  NullProfiler,
-  SimpleProfiler,
-} from "./Profiler.js";
+export { type Profiler, NullProfiler, SimpleProfiler } from "./Profiler.js";
 
 // Streaming
 export { DrainStream, createDrainStream } from "./DrainStream.js";

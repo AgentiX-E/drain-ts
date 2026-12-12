@@ -3,14 +3,12 @@
  * One test per uncovered line, 300+ lines of targeted coverage.
  */
 import { describe, it, expect } from "vitest";
-import { Readable } from "node:stream";
 import { DrainStream } from "../src/DrainStream.js";
 import { TemplateMiner } from "../src/TemplateMiner.js";
 import { TemplateMinerConfig } from "../src/TemplateMinerConfig.js";
 import { Drain } from "../src/core/Drain.js";
 import { JaccardDrain } from "../src/core/JaccardDrain.js";
 import { MatchStrategy } from "../src/core/types.js";
-import { LogMasker } from "../src/masker/LogMasker.js";
 import { MaskingInstruction } from "../src/masker/MaskingInstruction.js";
 import { SimpleProfiler } from "../src/Profiler.js";
 import { RoundRobinPool } from "../src/RoundRobinPool.js";
@@ -25,11 +23,12 @@ describe("DrainStream: Buffer input branch", () => {
     const stream = new DrainStream();
     // Call _transform directly with a Buffer to exercise toString branch
     let called = false;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (stream as any)._transform(
       Buffer.from("buf line\n"),
       "utf-8" as BufferEncoding,
-      () => { called = true; },
+      () => {
+        called = true;
+      },
     );
     expect(called).toBe(true);
     expect(stream.lineCount).toBeGreaterThanOrEqual(0);
@@ -116,9 +115,7 @@ describe("TemplateMiner: extractParameters regex paths", () => {
     const config = TemplateMinerConfig.from({
       maskPrefix: "[:",
       maskSuffix: ":]",
-      maskingInstructions: [
-        new MaskingInstruction(String.raw`\d+`, "NUM"),
-      ],
+      maskingInstructions: [new MaskingInstruction(String.raw`\d+`, "NUM")],
     });
     const miner = new TemplateMiner({ config });
     miner.addLogMessage("port 8080 is open");
@@ -136,7 +133,10 @@ describe("TemplateMiner: extractParameters regex paths", () => {
     const config = TemplateMinerConfig.from({
       maskingInstructions: [
         new MaskingInstruction(String.raw`\d+`, "NUM"),
-        new MaskingInstruction(String.raw`\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}`, "IP"),
+        new MaskingInstruction(
+          String.raw`\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}`,
+          "IP",
+        ),
       ],
     });
     const miner = new TemplateMiner({ config });
@@ -180,7 +180,11 @@ describe("TemplateMiner: extractParameters regex paths", () => {
     miner.addLogMessage("addr 192.168.1.1 port 80");
     miner.addLogMessage("addr 10.0.0.1 port 443");
     // First call builds + caches regex
-    miner.extractParameters("addr <*> port <*>", "addr 1.1.1.1 port 999", false);
+    miner.extractParameters(
+      "addr <*> port <*>",
+      "addr 1.1.1.1 port 999",
+      false,
+    );
     // Second call should use cache
     const params = miner.extractParameters(
       "addr <*> port <*>",

@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { toErrorMessage } from "../util/errors.js";
 import type { PersistenceHandler } from "./PersistenceHandler.js";
 
 /**
@@ -48,13 +49,17 @@ export class FilePersistence implements PersistenceHandler {
     try {
       if (!fs.existsSync(this._filePath)) return null;
       const buffer = fs.readFileSync(this._filePath);
-      return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+      return new Uint8Array(
+        buffer.buffer,
+        buffer.byteOffset,
+        buffer.byteLength,
+      );
     } catch (err) {
       // Log the error so callers can debug failed restores.
       // Returning null means "no state" — the caller sees a fresh model.
       console.error(
         `[drain-ts] FilePersistence failed to load snapshot from ${this._filePath}:`,
-        err instanceof Error ? err.message : err,
+        toErrorMessage(err),
       );
       return null;
     }

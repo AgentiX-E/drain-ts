@@ -66,7 +66,7 @@ export class JaccardDrain extends DrainBase {
   ): LogCluster | null {
     // Step 1: First-level key is the first token
     const tokenCount = tokens.length;
-    const tokenFirst = tokenCount === 0 ? "" : (tokens[0] ?? "");
+    const tokenFirst = tokenCount === 0 ? "" : tokens[0]!;
     let curNode = rootNode.keyToChildNode.get(tokenFirst);
     if (!curNode) return null;
 
@@ -103,7 +103,7 @@ export class JaccardDrain extends DrainBase {
       curNodeDepth++;
     }
 
-    return this.fastMatch(curNode!.clusterIds, tokens, simTh, includeParams);
+    return this.fastMatch(curNode.clusterIds, tokens, simTh, includeParams);
   }
 
   // ============================================================
@@ -125,8 +125,7 @@ export class JaccardDrain extends DrainBase {
     const tokenCount = cluster.logTemplateTokens.length;
 
     // Step 1: First token as root key
-    const tokenFirst =
-      tokenCount === 0 ? "" : (cluster.logTemplateTokens[0] ?? "");
+    const tokenFirst = tokenCount === 0 ? "" : cluster.logTemplateTokens[0]!;
 
     let firstLayerNode = rootNode.keyToChildNode.get(tokenFirst);
     if (!firstLayerNode) {
@@ -144,11 +143,7 @@ export class JaccardDrain extends DrainBase {
 
     // Step 3: Single-token message → add to first-level node's clusterIds
     if (tokenCount === 1) {
-      const newClusterIds = curNode.clusterIds.filter((cid) =>
-        this.idToCluster.has(cid),
-      );
-      newClusterIds.push(cluster.clusterId);
-      curNode.clusterIds = newClusterIds;
+      this.appendClusterId(curNode, cluster.clusterId);
       return;
     }
 
@@ -158,15 +153,8 @@ export class JaccardDrain extends DrainBase {
       const token = cluster.logTemplateTokens[i]!;
 
       // At max depth OR "last token" → add to leaf
-      if (
-        currentDepth >= this.maxNodeDepth ||
-        currentDepth >= tokenCount - 1
-      ) {
-        const newClusterIds = curNode.clusterIds.filter((cid) =>
-          this.idToCluster.has(cid),
-        );
-        newClusterIds.push(cluster.clusterId);
-        curNode.clusterIds = newClusterIds;
+      if (currentDepth >= this.maxNodeDepth || currentDepth >= tokenCount - 1) {
+        this.appendClusterId(curNode, cluster.clusterId);
         break;
       }
 
@@ -191,16 +179,18 @@ export class JaccardDrain extends DrainBase {
               curNode = curNode.keyToChildNode.get(this.paramStr)!;
             }
           } else {
-            if (curNode.keyToChildNode.size + 1 < this.maxChildren) {
-              const newNode = new Node();
-              curNode.keyToChildNode.set(token, newNode);
-              curNode = newNode;
-            } else if (curNode.keyToChildNode.size + 1 === this.maxChildren) {
+            // `size + 1 > maxChildren` is unreachable: the `=== maxChildren`
+            // arm creates the <*> node before the count can grow past the
+            // limit, and the outer `has(this.paramStr)` branch then routes
+            // through that node. Mirrors the structure documented in `Drain`.
+            if (curNode.keyToChildNode.size + 1 === this.maxChildren) {
               const newNode = new Node();
               curNode.keyToChildNode.set(this.paramStr, newNode);
               curNode = newNode;
             } else {
-              curNode = curNode.keyToChildNode.get(this.paramStr)!;
+              const newNode = new Node();
+              curNode.keyToChildNode.set(token, newNode);
+              curNode = newNode;
             }
           }
         }
@@ -243,38 +233,47 @@ export class JaccardDrain extends DrainBase {
       return { similarity: 1.0, paramCount: 0 };
     }
 
-    // Count params in template
+    const paramStr = this.paramStr;
+    const sameLength = seq1.length === seq2.length;
+
+    // Count params in the template and build the filtered template set in one
+    // pass. `includeParams` controls whether template parameters take part in
+    // the set comparison.
     let paramCount = 0;
-    for (const token of seq1) {
-      if (token === this.paramStr) paramCount++;
+    const set1 = new Set<string>();
+    for (let i = 0; i < seq1.length; i++) {
+      const token = seq1[i]!;
+      if (token === paramStr) {
+        paramCount++;
+        if (includeParams) continue;
+      }
+      set1.add(token);
     }
 
-    // Build filtered seq2: remove positions where template has paramStr
-    let filteredSeq2: string[];
-    if (seq1.length === seq2.length && paramCount > 0) {
-      filteredSeq2 = seq2.filter((_, i) => seq1[i] !== this.paramStr);
+    // Build the filtered message set: positions where the template holds a
+    // parameter are removed when both sequences are aligned.
+    const set2 = new Set<string>();
+    if (sameLength && paramCount > 0) {
+      for (let i = 0; i < seq2.length; i++) {
+        if (seq1[i] !== paramStr) set2.add(seq2[i]!);
+      }
     } else {
-      filteredSeq2 = [...seq2];
+      for (let i = 0; i < seq2.length; i++) {
+        set2.add(seq2[i]!);
+      }
     }
 
-    // Build filtered seq1: remove paramStr if includeParams
-    let filteredSeq1: string[];
-    if (includeParams) {
-      filteredSeq1 = seq1.filter((t) => t !== this.paramStr);
-    } else {
-      filteredSeq1 = [...seq1];
+    // |A ∩ B| and |A ∪ B| = |A| + |B| - |A ∩ B| — computed without
+    // materializing the intersection or union sets.
+    let intersectionSize = 0;
+    for (const token of set1) {
+      if (set2.has(token)) intersectionSize++;
     }
-
-    const set1 = new Set(filteredSeq1);
-    const set2 = new Set(filteredSeq2);
-
-    // Jaccard: intersection / union
-    const intersection = new Set([...set1].filter((x) => set2.has(x)));
-    const union = new Set([...set1, ...set2]);
+    const unionSize = set1.size + set2.size - intersectionSize;
 
     let jaccard = 0;
-    if (union.size > 0) {
-      jaccard = intersection.size / union.size;
+    if (unionSize > 0) {
+      jaccard = intersectionSize / unionSize;
     }
 
     // Gain factor: Jaccard naturally produces lower scores
@@ -306,7 +305,14 @@ export class JaccardDrain extends DrainBase {
     seq1: readonly string[],
     seq2: readonly string[],
   ): readonly string[] {
-    const interSet = new Set([...seq1].filter((x) => seq2.includes(x)));
+    // Build the intersection as a lookup set — `seq2.includes()` inside a
+    // filter is O(n·m) on every template update.
+    const seq2Tokens = new Set(seq2);
+    const interSet = new Set<string>();
+    for (let i = 0; i < seq1.length; i++) {
+      const token = seq1[i]!;
+      if (seq2Tokens.has(token)) interSet.add(token);
+    }
 
     if (seq1.length === seq2.length) {
       // Same length: use strategy chain for parameterization
@@ -363,15 +369,9 @@ export class JaccardDrain extends DrainBase {
     const contentTokens = this.getContentAsTokens(content);
 
     const fullSearch = (): LogCluster | null => {
-      const firstToken =
-        contentTokens.length === 0 ? "" : (contentTokens[0] ?? "");
+      const firstToken = contentTokens.length === 0 ? "" : contentTokens[0]!;
       const allIds = this.getClustersIdsForFirstToken(firstToken);
-      return this.fastMatch(
-        allIds,
-        contentTokens,
-        REQUIRED_SIM_TH,
-        true,
-      );
+      return this.fastMatch(allIds, contentTokens, REQUIRED_SIM_TH, true);
     };
 
     if (fullSearchStrategy === MatchStrategy.Always) {

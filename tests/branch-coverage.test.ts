@@ -35,7 +35,9 @@ describe("Drain: branch coverage", () => {
   it("should handle match with 'fallback' returning null", () => {
     const model = new Drain();
     model.addLogMessage("hello world");
-    expect(model.match("completely different", MatchStrategy.Fallback)).toBeNull();
+    expect(
+      model.match("completely different", MatchStrategy.Fallback),
+    ).toBeNull();
   });
 });
 
@@ -49,7 +51,9 @@ describe("JaccardDrain: branch coverage", () => {
     model.addLogMessage("a b c d");
     // Second same-length message triggers createTemplate same-length path
     const result = model.addLogMessage("a b x y");
-    expect(result.changeType).toMatch(/cluster_created|cluster_template_changed|none/);
+    expect(result.changeType).toMatch(
+      /cluster_created|cluster_template_changed|none/,
+    );
   });
 
   it("should handle match with 'never' strategy on no match", () => {
@@ -81,7 +85,7 @@ describe("TemplateMiner: error handling coverage", () => {
     };
     const errors: string[] = [];
     const config = TemplateMinerConfig.from({
-      onError: (ctx, err) => errors.push(ctx),
+      onError: (ctx) => errors.push(ctx),
     });
     // Constructor triggers loadState
     const miner = new TemplateMiner({ config, persistenceHandler: badHandler });
@@ -141,9 +145,7 @@ describe("TemplateMinerConfig: ini edge cases", () => {
     // parseJsonArray returns [raw] for non-JSON — but this creates
     // an invalid MaskingInstruction. The fromIni gracefully ignores
     // non-object array elements in the masking parsing.
-    const config = TemplateMinerConfig.fromIni(
-      "[MASKING]\nmask_prefix = <:\n",
-    );
+    const config = TemplateMinerConfig.fromIni("[MASKING]\nmask_prefix = <:\n");
     expect(config.maskPrefix).toBe("<:");
   });
 
@@ -211,7 +213,10 @@ describe("JaccardDrain: maxChildren boundary", () => {
   });
 
   it("should exercise numeric parametrization in addSeqToPrefixTree", () => {
-    const model = new JaccardDrain({ parametrizeNumericTokens: true, maxChildren: 1 });
+    const model = new JaccardDrain({
+      parametrizeNumericTokens: true,
+      maxChildren: 1,
+    });
     model.addLogMessage("log error at 42");
     model.addLogMessage("log error at 99");
     // Numeric tokens (42, 99) → paramStr
@@ -284,8 +289,16 @@ describe("TemplateMiner: persistence state coverage", () => {
     miner.addLogMessage("addr 192.168.1.1 port 80");
     miner.addLogMessage("addr 10.0.0.1 port 443");
     // First call builds regex, second uses cache
-    const p1 = miner.extractParameters("addr <*> port <*>", "addr 172.16.0.1 port 8080", false);
-    const p2 = miner.extractParameters("addr <*> port <*>", "addr 172.16.0.1 port 8080", false);
+    const p1 = miner.extractParameters(
+      "addr <*> port <*>",
+      "addr 172.16.0.1 port 8080",
+      false,
+    );
+    const p2 = miner.extractParameters(
+      "addr <*> port <*>",
+      "addr 172.16.0.1 port 8080",
+      false,
+    );
     expect(p1).toEqual(p2);
   });
 });

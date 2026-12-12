@@ -37,7 +37,12 @@ describe("PositionWiseSimilarity", () => {
   });
 
   it("one param position → counted correctly", () => {
-    const r = strategy.compute(["a", "<*>", "c"], ["a", "x", "c"], "<*>", false);
+    const r = strategy.compute(
+      ["a", "<*>", "c"],
+      ["a", "x", "c"],
+      "<*>",
+      false,
+    );
     expect(r.paramCount).toBe(1);
     expect(r.similarity).toBe(2 / 3); // 2 simTokens / 3
   });
@@ -92,7 +97,12 @@ describe("DiffRatioSimilarity", () => {
 
   it("param positions ignored in diff count", () => {
     const s = new DiffRatioSimilarity(0.5);
-    const r = s.compute(["<*>", "a", "<*>", "b"], ["x", "a", "y", "b"], "<*>", false);
+    const r = s.compute(
+      ["<*>", "a", "<*>", "b"],
+      ["x", "a", "y", "b"],
+      "<*>",
+      false,
+    );
     expect(r.paramCount).toBe(2);
     expect(r.similarity).toBeGreaterThan(0.9);
   });
@@ -139,7 +149,12 @@ describe("TermPairOverlapSimilarity", () => {
   const s = new TermPairOverlapSimilarity(0.5);
 
   it("position-independent matching", () => {
-    const r = s.compute(["close", "bytes", "sent"], ["bytes", "sent", "close"], "<*>", false);
+    const r = s.compute(
+      ["close", "bytes", "sent"],
+      ["bytes", "sent", "close"],
+      "<*>",
+      false,
+    );
     // Both have the same 3 term pairs: {"bytes|close", "bytes|sent", "close|sent"}
     expect(r.similarity).toBe(1.0);
   });
@@ -157,7 +172,12 @@ describe("TermPairOverlapSimilarity", () => {
   it("filtered param tokens", () => {
     // Template: ["close", "sent"] (2 tokens after filtering <*>)
     // Message: ["close", "sent"] (both match template positions)
-    const r = s.compute(["<*>", "close", "<*>", "sent"], ["x", "close", "y", "sent"], "<*>", false);
+    const r = s.compute(
+      ["<*>", "close", "<*>", "sent"],
+      ["x", "close", "y", "sent"],
+      "<*>",
+      false,
+    );
     // After filtering paramStr: template = ["close", "sent"], message = ["x", "close", "y", "sent"]
     // pairs1 = {"close|sent"}, pairs2 has 6 pairs, overlap = 1, max = 6, sim = 1/6 < 0.5
     expect(r.similarity).toBeLessThan(0.5);
@@ -179,8 +199,9 @@ describe("SimilarityStrategyChain", () => {
   });
 
   it("registers strategies in order", () => {
-    const chain = new SimilarityStrategyChain()
-      .register(new PositionWiseSimilarity());
+    const chain = new SimilarityStrategyChain().register(
+      new PositionWiseSimilarity(),
+    );
     expect(chain.size).toBe(1);
   });
 });
@@ -299,7 +320,7 @@ describe("SharedAffixMergeStrategy", () => {
   it("shared suffix → merge", () => {
     // Skip: suffix check requires scanning from end, initially breaks at pos 0 (first mismatching)
     // With [a,b,suffix] vs [x,y,suffix]: prefixMatch starts but breaks at pos 0 (a≠x)
-    // suffixMatch starts from end and finds "suffix", "suffix" match, but then breaks 
+    // suffixMatch starts from end and finds "suffix", "suffix" match, but then breaks
     // at pos 1 (b≠y). Total matches = 1 < minAffixMatch=3.
     // Use longer shared suffix:
     const c1 = makeCluster(1, ["var1", "var2", "sfx1", "sfx2", "sfx3"]);
@@ -326,8 +347,9 @@ describe("ClusterMergePipeline", () => {
     drain.addLogMessage("x y z w");
     drain.addLogMessage("a b c e");
 
-    const pipeline = new ClusterMergePipeline()
-      .register(new PositionDiffMergeStrategy(0.4));
+    const pipeline = new ClusterMergePipeline().register(
+      new PositionDiffMergeStrategy(0.4),
+    );
 
     const merged = pipeline.merge(drain);
     expect(merged).toBeGreaterThanOrEqual(0);
@@ -338,8 +360,9 @@ describe("ClusterMergePipeline", () => {
     for (let i = 0; i < 5; i++) drain.addLogMessage(`msg ${i} foo bar`);
     for (let i = 0; i < 5; i++) drain.addLogMessage(`msg ${i} baz qux`);
 
-    const pipeline = new ClusterMergePipeline()
-      .register(new PositionDiffMergeStrategy(0.6));
+    const pipeline = new ClusterMergePipeline().register(
+      new PositionDiffMergeStrategy(0.6),
+    );
 
     const merged = pipeline.merge(drain, 10);
     // Should converge within a few iterations
@@ -363,8 +386,9 @@ describe("ClusterMergePipeline", () => {
     drain.addLogMessage("a b c");
     // Delete the cluster manually
     drain.idToCluster.clear();
-    const pipeline = new ClusterMergePipeline()
-      .register(new PositionDiffMergeStrategy(0.4));
+    const pipeline = new ClusterMergePipeline().register(
+      new PositionDiffMergeStrategy(0.4),
+    );
     expect(pipeline.merge(drain)).toBe(0);
   });
 });
@@ -406,8 +430,10 @@ describe("SimilarityStrategy Edge Cases", () => {
   });
 
   it("chain with registerAll", () => {
-    const chain = new SimilarityStrategyChain()
-      .registerAll([new PositionWiseSimilarity(), new DiffRatioSimilarity()]);
+    const chain = new SimilarityStrategyChain().registerAll([
+      new PositionWiseSimilarity(),
+      new DiffRatioSimilarity(),
+    ]);
     expect(chain.size).toBe(2);
   });
 });

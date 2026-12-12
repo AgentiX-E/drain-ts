@@ -248,9 +248,7 @@ export class ExactMatchStrategy implements TemplatePatternStrategy {
  * When two tokens differ, replaces the entire token with paramStr.
  * This is the fallback strategy with lowest priority.
  */
-export class FullTokenParameterizationStrategy
-  implements TemplatePatternStrategy
-{
+export class FullTokenParameterizationStrategy implements TemplatePatternStrategy {
   readonly name = "full-token";
 
   tryParameterize(
@@ -350,19 +348,15 @@ export class AffixPreservingStrategy implements TemplatePatternStrategy {
     const middle1 = token1.slice(prefixLen, token1.length - suffixLen);
     const middle2 = token2.slice(prefixLen, token2.length - suffixLen);
 
-    // Verify middles are actually different
-    if (middle1 === middle2) {
-      return null;
-    }
+    // No equality check on the middles is needed: `prefix` is the longest
+    // common prefix and `suffix` the longest common suffix, so equal middles
+    // would imply `token1 === token2` — already rejected above.
 
     // Calculate confidence based on affix coverage
     const totalAffixLen = prefixLen + suffixLen;
     const avgTokenLen = (token1.length + token2.length) / 2;
     const affixCoverage = totalAffixLen / avgTokenLen;
-    const confidence = Math.min(
-      0.6 + affixCoverage * 0.3,
-      0.95,
-    );
+    const confidence = Math.min(0.6 + affixCoverage * 0.3, 0.95);
 
     if (confidence < this.minConfidence) {
       return null;
@@ -387,11 +381,9 @@ export class AffixPreservingStrategy implements TemplatePatternStrategy {
     // Use split/join instead of regex replace to avoid issues with special chars
     const parts = escapeRegex(templateToken).split(escapedParamStr);
     const regexStr = parts.join(".+?");
-    try {
-      return new RegExp(`^${regexStr}$`).test(originalToken);
-    } catch {
-      return false;
-    }
+    // Both the template token and the placeholder are regex-escaped above, so
+    // the assembled pattern always compiles.
+    return new RegExp(`^${regexStr}$`).test(originalToken);
   }
 }
 
@@ -405,9 +397,7 @@ export class AffixPreservingStrategy implements TemplatePatternStrategy {
  * - Pattern: /^(\d{4})-(\d{2})-(\d{2})$/ (date)
  * - Template: "<*>-<*>-<*>"
  */
-export class RegexParameterizationStrategy
-  implements TemplatePatternStrategy
-{
+export class RegexParameterizationStrategy implements TemplatePatternStrategy {
   readonly name = "regex";
 
   /**
@@ -442,10 +432,7 @@ export class RegexParameterizationStrategy
         }
 
         // Build template by replacing ${paramStr} placeholders
-        const templateToken = template.replace(
-          /\$\{paramStr\}/g,
-          paramStr,
-        );
+        const templateToken = template.replace(/\$\{paramStr\}/g, paramStr);
 
         return {
           templateToken,
@@ -469,8 +456,64 @@ export class RegexParameterizationStrategy
 }
 
 // ============================================================
-// Factory Functions
+// Factories
 // ============================================================
+
+/**
+ * Options accepted by {@link buildStrategyChain}.
+ */
+export interface StrategyChainOptions {
+  /** Explicit strategy list. When provided, it replaces the derived chain. */
+  readonly strategies?: readonly TemplatePatternStrategy[] | undefined;
+  /** Enable the affix-preserving strategy. */
+  readonly enableAffixPreserving?: boolean | undefined;
+  /** Minimum prefix/suffix length for the affix-preserving strategy. */
+  readonly minAffixLength?: number | undefined;
+  /** Custom regex parameterization patterns. */
+  readonly customRegexPatterns?:
+    | ReadonlyArray<{
+        readonly regex: RegExp;
+        readonly template: string;
+        readonly confidence?: number;
+      }>
+    | undefined;
+}
+
+/**
+ * Builds a strategy chain from configuration options.
+ *
+ * Single source of truth shared by `DrainBase` (engine construction) and
+ * `TemplateMinerConfig` (config-level chain construction), so the two paths
+ * cannot drift apart.
+ *
+ * Priority order: Exact → [Regex] → [AffixPreserving] → FullToken.
+ *
+ * @param options - Chain configuration.
+ * @returns Configured chain.
+ */
+export function buildStrategyChain(
+  options: StrategyChainOptions = {},
+): TemplatePatternStrategyChain {
+  if (options.strategies) {
+    return new TemplatePatternStrategyChain().registerAll(options.strategies);
+  }
+
+  const chain = new TemplatePatternStrategyChain();
+  chain.register(new ExactMatchStrategy());
+
+  if (options.customRegexPatterns && options.customRegexPatterns.length > 0) {
+    chain.register(
+      new RegexParameterizationStrategy(options.customRegexPatterns),
+    );
+  }
+
+  if (options.enableAffixPreserving) {
+    chain.register(new AffixPreservingStrategy(options.minAffixLength ?? 2));
+  }
+
+  chain.register(new FullTokenParameterizationStrategy());
+  return chain;
+}
 
 /**
  * Creates the default strategy chain (Drain3-compatible behavior).

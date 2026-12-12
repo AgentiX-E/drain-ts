@@ -50,20 +50,17 @@ class ProfiledSectionStats {
     this.sectionName = sectionName;
   }
 
-  toString(
-    enclosingTimeSec: number,
-    includeBatchRates: boolean,
-  ): string {
+  toString(enclosingTimeSec: number, includeBatchRates: boolean): string {
     let tookText = `${(this.totalTimeSec * 1000).toFixed(2)} ms`;
     if (enclosingTimeSec > 0) {
       const pct = (100 * this.totalTimeSec) / enclosingTimeSec;
       tookText += ` (${pct.toFixed(2)}%)`;
     }
 
-    const msPerKSamples = (
-      (1_000_000 * this.totalTimeSec) /
-      this.sampleCount
-    ).toFixed(2);
+    const msPerKSamples =
+      this.sampleCount > 0
+        ? ((1_000_000 * this.totalTimeSec) / this.sampleCount).toFixed(2)
+        : "N/A";
 
     let samplesPerSec: string;
     if (this.totalTimeSec > 0) {
@@ -73,10 +70,15 @@ class ProfiledSectionStats {
     }
 
     if (includeBatchRates) {
-      const batchMs = (
-        (1_000_000 * this.totalTimeSecBatch) /
-        this.sampleCountBatch
-      ).toFixed(2);
+      // A section that has not completed a full batch yet has an empty batch
+      // (or a batch with zero elapsed time) — report "N/A" instead of NaN.
+      const batchMs =
+        this.sampleCountBatch > 0
+          ? (
+              (1_000_000 * this.totalTimeSecBatch) /
+              this.sampleCountBatch
+            ).toFixed(2)
+          : "N/A";
       const batchHz =
         this.totalTimeSecBatch > 0
           ? (this.sampleCountBatch / this.totalTimeSecBatch).toFixed(2)

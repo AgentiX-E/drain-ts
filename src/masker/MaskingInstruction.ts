@@ -49,7 +49,11 @@ export abstract class AbstractMaskingInstruction {
    * @param maskSuffix - Right delimiter for masked parameters (e.g. ">").
    * @returns Content with variable parts replaced by `<maskPrefix><maskName><maskSuffix>`.
    */
-  abstract mask(content: string, maskPrefix: string, maskSuffix: string): string;
+  abstract mask(
+    content: string,
+    maskPrefix: string,
+    maskSuffix: string,
+  ): string;
 }
 
 /**

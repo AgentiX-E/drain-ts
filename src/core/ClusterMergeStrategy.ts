@@ -60,6 +60,16 @@ export interface ClusterMergeStrategy {
   readonly name: string;
 
   /**
+   * Set to `true` when the strategy can only merge clusters whose template
+   * token counts are equal.
+   *
+   * The pipeline uses this to skip pairs that are guaranteed to be rejected
+   * (bucketing candidates by template length) instead of evaluating every
+   * pair in the model.
+   */
+  readonly requiresEqualLength?: boolean;
+
+  /**
    * Evaluates whether two clusters should be merged.
    *
    * @param cluster1 - First cluster (will be kept if merge succeeds)
@@ -98,6 +108,9 @@ export interface ClusterMergeStrategy {
  */
 export class PositionDiffMergeStrategy implements ClusterMergeStrategy {
   readonly name = "position-diff";
+
+  /** Position-wise comparison is only meaningful for equal-length templates. */
+  readonly requiresEqualLength = true;
 
   /**
    * @param mergePercent - Maximum fraction of positions that may differ (default: 0.4)
@@ -294,14 +307,21 @@ export class SharedAffixMergeStrategy implements ClusterMergeStrategy {
       }
     }
 
-    if (prefixMatches < this.minAffixMatch && suffixMatches < this.minAffixMatch) {
+    if (
+      prefixMatches < this.minAffixMatch &&
+      suffixMatches < this.minAffixMatch
+    ) {
       return null;
     }
 
     // Merge: use longer sequence as base
     const base = t1.length >= t2.length ? [...t1] : [...t2];
     for (let i = 0; i < minLen; i++) {
-      if (t1[i] !== context.paramStr && t2[i] !== context.paramStr && t1[i] !== t2[i]) {
+      if (
+        t1[i] !== context.paramStr &&
+        t2[i] !== context.paramStr &&
+        t1[i] !== t2[i]
+      ) {
         base[i] = context.paramStr;
       }
     }
@@ -349,17 +369,23 @@ export class ClusterMergePipeline {
    *
    * Algorithm:
    * 1. For each iteration:
-   * 2.   For each pair of clusters (i, j):
-   * 3.     For each strategy:
-   * 4.       If strategy accepts → merge (update c_i, remove c_j)
+   * 2.   Group candidate cluster IDs by template length when every strategy
+   *      requires equal-length templates (skips pairs that cannot match)
+   * 3.   For each pair of clusters (i, j), for each strategy:
+   * 4.     If strategy accepts → merge (update c_i, remove c_j)
    * 5.   If no merges this iteration → done
    * 6. Safety: max maxIterations (default: 10)
+   *
+   * Complexity: O(Σ k_i² · s) per iteration where k_i is the number of
+   * clusters in length bucket i, instead of O(n² · s) over all clusters.
    *
    * @param drain - Drain engine instance (modified in-place)
    * @param maxIterations - Safety limit
    * @returns Total number of merges performed
    */
   merge(drain: DrainBase, maxIterations: number = 10): number {
+    if (this.strategies.length === 0) return 0;
+
     let totalMerged = 0;
     const context: MergeContext = {
       paramStr: drain.paramStr,
@@ -367,25 +393,35 @@ export class ClusterMergePipeline {
       totalMessages: drain.getTotalClusterSize(),
     };
 
+    // Length bucketing is only valid when every strategy rejects
+    // different-length templates outright.
+    const bucketByLength = this.strategies.every(
+      (s) => s.requiresEqualLength === true,
+    );
+
     for (let iter = 0; iter < maxIterations; iter++) {
       let mergedThisRound = 0;
-      const ids = [...drain.idToCluster.keys()];
+      const buckets = bucketByLength
+        ? this._bucketByTemplateLength(drain)
+        : [[...drain.idToCluster.keys()]];
 
-      for (let i = 0; i < ids.length; i++) {
-        for (let j = i + 1; j < ids.length; j++) {
-          const c1 = drain.idToCluster.get(ids[i]!);
-          const c2 = drain.idToCluster.get(ids[j]!);
-          if (!c1 || !c2) continue;
+      for (const ids of buckets) {
+        for (let i = 0; i < ids.length; i++) {
+          for (let j = i + 1; j < ids.length; j++) {
+            const c1 = drain.idToCluster.get(ids[i]!);
+            const c2 = drain.idToCluster.get(ids[j]!);
+            if (!c1 || !c2) continue;
 
-          for (const strategy of this.strategies) {
-            const action = strategy.evaluate(c1, c2, context);
-            if (action) {
-              // Merge: update cluster 1, remove cluster 2
-              c1.logTemplateTokens = action.mergedTokens;
-              c1.size += c2.size;
-              drain.idToCluster.delete(ids[j]!);
-              mergedThisRound++;
-              break; // Next pair
+            for (const strategy of this.strategies) {
+              const action = strategy.evaluate(c1, c2, context);
+              if (action) {
+                // Merge: update cluster 1, remove cluster 2
+                c1.logTemplateTokens = action.mergedTokens;
+                c1.size += c2.size;
+                drain.idToCluster.delete(ids[j]!);
+                mergedThisRound++;
+                break; // Next pair
+              }
             }
           }
         }
@@ -395,7 +431,30 @@ export class ClusterMergePipeline {
       totalMerged += mergedThisRound;
     }
 
+    if (totalMerged > 0) {
+      // Merged clusters leave dangling IDs in the prefix tree; drop them so
+      // subsequent lookups and tree walks do not carry evicted references.
+      drain.compactTree();
+    }
+
     return totalMerged;
+  }
+
+  /**
+   * Groups current cluster IDs by template token count.
+   */
+  private _bucketByTemplateLength(drain: DrainBase): number[][] {
+    const buckets = new Map<number, number[]>();
+    for (const [id, cluster] of drain.idToCluster) {
+      const len = cluster.logTemplateTokens.length;
+      const bucket = buckets.get(len);
+      if (bucket) {
+        bucket.push(id);
+      } else {
+        buckets.set(len, [id]);
+      }
+    }
+    return [...buckets.values()];
   }
 
   get size(): number {

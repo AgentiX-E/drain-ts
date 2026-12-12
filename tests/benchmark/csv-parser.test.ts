@@ -166,11 +166,11 @@ describe("RFC 4180 §2.7: Escaped double quotes", () => {
     expect(parseCsvLine('"a""b""c"')).toEqual(['a"b"c']);
   });
 
-  it('should handle escaped quotes at field boundaries', () => {
+  it("should handle escaped quotes at field boundaries", () => {
     expect(parseCsvLine('"","""",""')).toEqual(["", '"', ""]);
   });
 
-  it('should handle quoted field with commas AND escaped quotes', () => {
+  it("should handle quoted field with commas AND escaped quotes", () => {
     expect(parseCsvLine('"a,""b"",c"')).toEqual(['a,"b",c']);
   });
 
@@ -343,9 +343,7 @@ describe("Smart Content Merge (parseCsvRow fallback)", () => {
     // Content Merge joins unquoted fragments with "," (spaces from original
     // "TERM, HUP, INT" are stripped by unquoted-field trim — a known limitation
     // of the unquoted-comma fallback path; standard RFC 4180 quoting handles this correctly)
-    expect(result[5]).toBe(
-      "Registered signal handlers for [TERM,HUP,INT]",
-    );
+    expect(result[5]).toBe("Registered signal handlers for [TERM,HUP,INT]");
   });
 
   it("should NOT trigger merge on Proxifier (RFC parser handles it correctly)", () => {

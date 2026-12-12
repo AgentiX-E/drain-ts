@@ -38,7 +38,6 @@ export class Drain extends DrainBase {
     super(options);
   }
 
-
   /**
    * Searches the prefix tree for the best-matching cluster.
    *
@@ -167,12 +166,7 @@ export class Drain extends DrainBase {
       // At maximum depth or last token → add to leaf node's clusterIds
       // Python: if current_depth >= self.max_node_depth or current_depth >= token_count
       if (currentDepth >= this.maxNodeDepth || currentDepth >= tokenCount) {
-        // Filter out clusters that have been evicted, then append the new one
-        const newClusterIds = curNode.clusterIds.filter((cid) =>
-          this.idToCluster.has(cid),
-        );
-        newClusterIds.push(cluster.clusterId);
-        curNode.clusterIds = newClusterIds;
+        this.appendClusterId(curNode, cluster.clusterId);
         break;
       }
 
@@ -198,19 +192,19 @@ export class Drain extends DrainBase {
               curNode = curNode.keyToChildNode.get(this.paramStr)!;
             }
           } else {
-            // <*> node does not exist
-            if (curNode.keyToChildNode.size + 1 < this.maxChildren) {
-              const newNode = new Node();
-              curNode.keyToChildNode.set(token, newNode);
-              curNode = newNode;
-            } else if (curNode.keyToChildNode.size + 1 === this.maxChildren) {
+            // <*> node does not exist. `size + 1 > maxChildren` cannot happen
+            // here: the `=== maxChildren` arm creates the <*> node before the
+            // child count can grow past the limit, and from then on the outer
+            // `has(this.paramStr)` branch takes over.
+            if (curNode.keyToChildNode.size + 1 === this.maxChildren) {
               const newNode = new Node();
               curNode.keyToChildNode.set(this.paramStr, newNode);
               curNode = newNode;
+            } else {
+              const newNode = new Node();
+              curNode.keyToChildNode.set(token, newNode);
+              curNode = newNode;
             }
-            // size + 1 > maxChildren is unreachable: the `=== maxChildren`
-            // branch above creates the <*> node before size can exceed maxChildren.
-            // Once <*> exists, the outer `has(this.paramStr)` branch handles routing.
           }
         }
       } else {

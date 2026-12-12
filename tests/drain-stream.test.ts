@@ -1,7 +1,7 @@
 /**
  * DrainStream tests — streaming Transform API.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { DrainStream, createDrainStream } from "../src/DrainStream.js";
@@ -72,7 +72,10 @@ describe("DrainStream", () => {
   it("should handle partial chunks (buffered lines)", async () => {
     const stream = new DrainStream();
     // Send half a line, then the rest
-    const readable = Readable.from(["first half of ", "the line\ncomplete line\n"]);
+    const readable = Readable.from([
+      "first half of ",
+      "the line\ncomplete line\n",
+    ]);
     const results = await collect<AddLogResult>(readable.pipe(stream));
     expect(results).toHaveLength(2);
     expect(results[0]!.templateMined).toBe("first half of the line");
@@ -108,9 +111,7 @@ describe("DrainStream", () => {
 
   it("should handle empty input gracefully", async () => {
     const stream = new DrainStream();
-    const results = await collect<AddLogResult>(
-      stringStream("").pipe(stream),
-    );
+    const results = await collect<AddLogResult>(stringStream("").pipe(stream));
     expect(results).toHaveLength(0);
   });
 
@@ -122,7 +123,6 @@ describe("DrainStream", () => {
   it("should emit error on malformed input via _transform catch", async () => {
     const stream = new DrainStream();
     // Force an error by corrupting internal state
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (stream as any)._miner.addLogMessage = () => {
       throw new Error("synthetic transform error");
     };
@@ -134,7 +134,6 @@ describe("DrainStream", () => {
   it("should emit error in _flush on malformed flush", async () => {
     const stream = new DrainStream();
     // Force an error during flush
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (stream as any)._miner.addLogMessage = () => {
       throw new Error("synthetic flush error");
     };

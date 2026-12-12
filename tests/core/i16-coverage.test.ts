@@ -16,7 +16,9 @@ describe("DrainStream: Buffer input and split lines", () => {
   it("should handle Buffer input chunks", async () => {
     const stream = new DrainStream();
     const results: unknown[] = [];
-    const endPromise = new Promise<void>((resolve) => stream.on("end", resolve));
+    const endPromise = new Promise<void>((resolve) =>
+      stream.on("end", resolve),
+    );
     stream.on("data", (data) => results.push(data));
     stream.write(Buffer.from("user logged in\n"));
     stream.end();
@@ -27,7 +29,9 @@ describe("DrainStream: Buffer input and split lines", () => {
   it("should handle split lines across chunks", async () => {
     const stream = new DrainStream();
     const results: unknown[] = [];
-    const endPromise = new Promise<void>((resolve) => stream.on("end", resolve));
+    const endPromise = new Promise<void>((resolve) =>
+      stream.on("end", resolve),
+    );
     stream.on("data", (data) => results.push(data));
     stream.write("user logged ");
     stream.write("in\n");

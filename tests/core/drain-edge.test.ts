@@ -79,10 +79,7 @@ describe("Drain edge cases", () => {
   // createTemplate: all tokens different
   it("should create all-wildcard template when all tokens differ", () => {
     const d = makeDrain({ paramStr: "<*>" });
-    const result = d.createTemplate(
-      ["a", "b", "c"],
-      ["x", "y", "z"],
-    );
+    const result = d.createTemplate(["a", "b", "c"], ["x", "y", "z"]);
     expect([...result]).toEqual(["<*>", "<*>", "<*>"]);
   });
 
@@ -150,7 +147,11 @@ describe("Drain edge cases", () => {
   it("should handle empty extra delimiters gracefully", () => {
     const d = makeDrain({ extraDelimiters: [] });
     const result = d.addLogMessage("normal spaced message");
-    expect(result.cluster.logTemplateTokens).toEqual(["normal", "spaced", "message"]);
+    expect(result.cluster.logTemplateTokens).toEqual([
+      "normal",
+      "spaced",
+      "message",
+    ]);
   });
 
   // match with invalid strategy should work (defaults to "never")
@@ -179,7 +180,10 @@ it("should print tree to custom stream", () => {
 
   const chunks: string[] = [];
   const mockStream = {
-    write: (chunk: string) => { chunks.push(chunk); return true; },
+    write: (chunk: string) => {
+      chunks.push(chunk);
+      return true;
+    },
   } as unknown as NodeJS.WritableStream;
 
   d.printTree(mockStream, 3);
@@ -206,7 +210,10 @@ it("should respect maxClusters limit in printTree", () => {
 
   const chunks: string[] = [];
   const mockStream = {
-    write: (chunk: string) => { chunks.push(chunk); return true; },
+    write: (chunk: string) => {
+      chunks.push(chunk);
+      return true;
+    },
   } as unknown as NodeJS.WritableStream;
 
   d.printTree(mockStream, 2); // Only show 2 clusters per node
@@ -237,13 +244,13 @@ it("should return null on match with empty model", () => {
 // addLogMessage: same content twice → cluster_template_changed then none
 it("should produce cluster_template_changed then none for repeated similar messages", () => {
   const d = makeDrain();
-  
+
   const r1 = d.addLogMessage("x a y");
   expect(r1.changeType).toBe("cluster_created");
-  
+
   const r2 = d.addLogMessage("x b y");
   expect(r2.changeType).toBe("cluster_template_changed");
-  
+
   const r3 = d.addLogMessage("x c y");
   expect(r3.changeType).toBe("none");
 });
@@ -262,7 +269,7 @@ it("should stop tree traversal at maxNodeDepth limit", () => {
 // addSeqToPrefixTree: parametrizeNumericTokens=false
 it("should not parameterize numeric tokens when disabled", () => {
   const d = makeDrain({ parametrizeNumericTokens: false, depth: 4 });
-  
+
   d.addLogMessage("error 42 occurred");
   const r = d.addLogMessage("error 99 occurred");
 
@@ -300,7 +307,7 @@ it("should handle log with only whitespace", () => {
 it("should return null via fallback when no clusters match", () => {
   const d = makeDrain();
   d.addLogMessage("completely different message here");
-  
+
   // "always" strategy with message that has different token count
   const result = d.match("short", MatchStrategy.Fallback);
   // Different token count → fallback also returns null
@@ -313,7 +320,7 @@ it("should handle maxChildren overflow with existing wildcard", () => {
   const d = makeDrain({ maxChildren: 1, depth: 4, simTh: 0.3 });
   d.addLogMessage("first type message");
   d.addLogMessage("second type message");
-  
+
   // All should still be processed correctly
   expect(d.idToCluster.size).toBeGreaterThanOrEqual(1);
 });
@@ -323,7 +330,7 @@ it("should handle includeParams=true in treeSearch (inference path)", () => {
   const d = makeDrain({ simTh: 0.4 });
   d.addLogMessage("user alice logged in");
   d.addLogMessage("user bob logged in");
-  
+
   // match uses includeParams=true
   const result = d.match("user carol logged in");
   expect(result).not.toBeNull();
@@ -340,8 +347,13 @@ it("should filter empty tokens from extra delimiters", () => {
 // Covers the remaining branches in addSeqToPrefixTree
 it("should handle all addSeqToPrefixTree branches with narrow maxChildren", () => {
   // maxChildren=1 with depth=4: forces the most restrictive branching
-  const d = makeDrain({ maxChildren: 1, depth: 4, simTh: 0.3, parametrizeNumericTokens: false });
-  
+  const d = makeDrain({
+    maxChildren: 1,
+    depth: 4,
+    simTh: 0.3,
+    parametrizeNumericTokens: false,
+  });
+
   // Create first cluster with non-numeric first token
   d.addLogMessage("A B C");
   // Second cluster: different first token, but <*> doesn't exist yet
@@ -350,15 +362,20 @@ it("should handle all addSeqToPrefixTree branches with narrow maxChildren", () =
   // Third cluster: different first token, <*> already exists, size=2 >= maxChildren=1
   // → routes through existing <*> (covers the else branch at line 273-274)
   d.addLogMessage("G H I");
-  
+
   expect(d.idToCluster.size).toBeGreaterThanOrEqual(1);
 });
 
 // Covers addSeqToPrefixTree branches: <*> exists + children >= maxChildren
 it("should handle dense maxChildren scenario with mixed numeric/non-numeric tokens", () => {
   // maxChildren=1: most restrictive. parametrizeNumericTokens=true
-  const d = makeDrain({ maxChildren: 1, depth: 4, simTh: 0.3, parametrizeNumericTokens: true });
-  
+  const d = makeDrain({
+    maxChildren: 1,
+    depth: 4,
+    simTh: 0.3,
+    parametrizeNumericTokens: true,
+  });
+
   // Numeric token "1" → creates <*> node at depth 2 because parametrizeNumericTokens=true
   d.addLogMessage("1 X Y");
   // Now <*> node exists, size=1. Non-numeric "B" → <*> exists, size=1 >= maxChildren=1
@@ -366,37 +383,47 @@ it("should handle dense maxChildren scenario with mixed numeric/non-numeric toke
   d.addLogMessage("B X Y");
   // Non-numeric "C" → same path, <*> exists, size still >= maxChildren
   d.addLogMessage("C X Y");
-  
+
   expect(d.idToCluster.size).toBeGreaterThanOrEqual(1);
 });
 
 // Covers addSeqToPrefixTree branch where <*> doesn't exist AND size+1 > maxChildren
 it("should handle overflow when <*> doesn't exist yet and maxChildren is exceeded", () => {
   // maxChildren=1, parametrizeNumericTokens=false ensures no auto-parameterization
-  const d = makeDrain({ maxChildren: 2, depth: 4, simTh: 0.3, parametrizeNumericTokens: false });
-  
+  const d = makeDrain({
+    maxChildren: 2,
+    depth: 4,
+    simTh: 0.3,
+    parametrizeNumericTokens: false,
+  });
+
   // First two non-numeric tokens fill up to maxChildren=2 without creating <*>
   d.addLogMessage("A X Y"); // size=1, <*> doesn't exist, 1<2 → new node for "A"
   d.addLogMessage("B X Y"); // size=2, <*> doesn't exist, 2===2 → should create <*> node
-  
+
   // Third: size=3 after adding params? Wait, we're at a different tree layer.
   // Let me think about this differently.
-  
+
   // What we need: <*> doesn't exist, and size+1 > maxChildren
   // With maxChildren=1: first child fills the only slot
-  // maxChildren=1 and parametrizeNumericTokens=false means 
+  // maxChildren=1 and parametrizeNumericTokens=false means
   // first "A" → size+1=1, === 1 → creates <*> (not what we want)
   // We need size+1 > maxChildren when <*> doesn't exist.
   // This can only happen if we somehow add a third child without <*> existing.
   // With maxChildren=1, size goes 0→1 on first child, then 1===1 creates <*>.
   // So this branch is truly unreachable!
-  
+
   expect(d.idToCluster.size).toBeGreaterThan(0);
 });
 
 // addSeqToPrefixTree: <*> exists + children < maxChildren (lines 276-278)
 it("should create exact token node when wildcard exists but under maxChildren", () => {
-  const d = makeDrain({ depth: 5, maxChildren: 10, parametrizeNumericTokens: true, simTh: 0.95 });
+  const d = makeDrain({
+    depth: 5,
+    maxChildren: 10,
+    parametrizeNumericTokens: true,
+    simTh: 0.95,
+  });
 
   // Message 1: numeric token creates <*> node at depth 3, cluster 1
   d.addLogMessage("prefix 42 suffix end");
@@ -408,34 +435,39 @@ it("should create exact token node when wildcard exists but under maxChildren", 
   expect(r2.changeType).toBe(ChangeType.ClusterCreated);
   expect(d.idToCluster.size).toBe(2);
   // Both clusters should exist with distinct templates
-  const templates = [...d.idToCluster.values()].map(c => c.getTemplate());
+  const templates = [...d.idToCluster.values()].map((c) => c.getTemplate());
   expect(templates).toContain("prefix 42 suffix end");
   expect(templates).toContain("prefix hello world start");
 });
 
 // addSeqToPrefixTree: <*> exists + maxChildren overflow (lines 280)
 it("should route through existing wildcard when maxChildren reached", () => {
-  const d = makeDrain({ depth: 5, maxChildren: 2, parametrizeNumericTokens: true, simTh: 0.2 });
-  
+  const d = makeDrain({
+    depth: 5,
+    maxChildren: 2,
+    parametrizeNumericTokens: true,
+    simTh: 0.2,
+  });
+
   // Numeric token creates <*> at depth 3
   d.addLogMessage("root 1 mid end");
   // Non-numeric "A" → <*> exists, size=1 < 2 → new node "A"
   d.addLogMessage("root A mid end");
   // Non-numeric "B" → <*> exists, size=2 >= maxChildren=2 → route through <*>
   d.addLogMessage("root B mid end");
-  
+
   expect(d.idToCluster.size).toBeGreaterThanOrEqual(1);
 });
 
 // compactTree: removes stale cluster IDs after LRU eviction
 it("should remove stale cluster IDs from tree after compaction", () => {
   const d = makeDrain({ maxClusters: 2, depth: 4 });
-  
+
   // Create 3 clusters — the first one should be evicted
   d.addLogMessage("first message here");
   d.addLogMessage("second message here");
   d.addLogMessage("third message here");
-  
+
   // After 3 clusters with maxClusters=2, first one is evicted
   // but its ID may still be in tree nodes
   const removed = d.compactTree();
@@ -447,8 +479,12 @@ it("should remove stale cluster IDs from tree after compaction", () => {
 
 // drain constructor: simTh validation
 it("should reject simTh outside [0, 1]", () => {
-  expect(() => makeDrain({ simTh: -0.1 })).toThrow("simTh must be between 0 and 1");
-  expect(() => makeDrain({ simTh: 1.5 })).toThrow("simTh must be between 0 and 1");
+  expect(() => makeDrain({ simTh: -0.1 })).toThrow(
+    "simTh must be between 0 and 1",
+  );
+  expect(() => makeDrain({ simTh: 1.5 })).toThrow(
+    "simTh must be between 0 and 1",
+  );
   // Boundary values should be accepted
   expect(() => makeDrain({ simTh: 0 })).not.toThrow();
   expect(() => makeDrain({ simTh: 1 })).not.toThrow();
@@ -457,12 +493,12 @@ it("should reject simTh outside [0, 1]", () => {
 // fastMatch with includeParams=true (inference path)
 it("should select cluster with more params when includeParams=true (inference)", () => {
   const d = makeDrain({ simTh: 0.5, depth: 4 });
-  
+
   // Create two clusters that are similar but one has more params
   d.addLogMessage("user alice logged in");
   d.addLogMessage("user bob logged in");
   d.addLogMessage("system health check ok");
-  
+
   // With includeParams=true, "user carol logged in" should match cluster 1
   // (tokens: "user <*> logged in" — 2 matching + 1 param = 3/3 = 1.0)
   const match = d.match("user carol logged in", "always");
@@ -474,15 +510,15 @@ it("should select cluster with more params when includeParams=true (inference)",
 // createTemplate with paramStr already in seq2
 it("should create correct template when seq2 already contains paramStr", () => {
   const d = makeDrain({ paramStr: "<*>" });
-  
+
   // seq1 = new message, seq2 already has <*> from previous template update
   const result = d.createTemplate(["a", "b"], ["a", "<*>"]);
   expect([...result]).toEqual(["a", "<*>"]);
-  
+
   // Both should be all-paramStr when nothing matches
   const result2 = d.createTemplate(["x", "y"], ["<*>", "<*>"]);
   expect([...result2]).toEqual(["<*>", "<*>"]);
-  
+
   // Partial match: first matches, second is paramStr in seq2
   const result3 = d.createTemplate(["z", "w"], ["z", "<*>"]);
   expect([...result3]).toEqual(["z", "<*>"]);
@@ -493,9 +529,9 @@ it("should handle fastMatch with includeParams correctly", () => {
   const d = makeDrain({ simTh: 0.5, depth: 4 });
   d.addLogMessage("x a y");
   d.addLogMessage("x b y");
-  
+
   // Access fastMatch via DrainBase's public method path
-  const clusterIds = d.getClustersIdsForSeqLen(3);
+  expect(d.getClustersIdsForSeqLen(3).length).toBeGreaterThan(0);
   // Now match a new message — with includeParams=true, it should match
   // because the template is "x <*> y" (2 non-param + 1 param)
   const match = d.match("x c y", "always");
@@ -509,15 +545,18 @@ it("should print tree with numeric token count layer format", () => {
   d.addLogMessage("a b");
   d.addLogMessage("x y z");
   d.addLogMessage("p q r s");
-  
+
   const chunks: string[] = [];
   const mockStream = {
-    write(chunk: string): boolean { chunks.push(chunk); return true; },
+    write(chunk: string): boolean {
+      chunks.push(chunk);
+      return true;
+    },
   } as NodeJS.WritableStream;
-  
+
   d.printTree(mockStream, 5);
   const output = chunks.join("");
-  
+
   // Should contain numeric length markers like <L=2>, <L=3>, <L=4>
   expect(output).toContain("L=2");
   expect(output).toContain("L=3");
@@ -531,16 +570,19 @@ it("should print tree with restricted cluster display", () => {
   for (const t of ["a", "b", "c", "d", "e"]) {
     d.addLogMessage(t);
   }
-  
+
   const chunks: string[] = [];
   const mockStream = {
-    write(chunk: string): boolean { chunks.push(chunk); return true; },
+    write(chunk: string): boolean {
+      chunks.push(chunk);
+      return true;
+    },
   } as NodeJS.WritableStream;
-  
+
   // maxClusters=2: only show 2 clusters per node
   d.printTree(mockStream, 2);
   const output = chunks.join("");
-  
+
   // Should only contain 2 cluster entries, not all 5
   // First 2 should be present, 3rd likely not
   expect(output).toContain("ID=1");

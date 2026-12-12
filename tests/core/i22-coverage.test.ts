@@ -22,7 +22,7 @@ describe("Drain edge cases", () => {
 
   it("getRootKey with param binning", () => {
     const drain = new Drain({ enableParamBinning: true });
-    const res = drain.addLogMessage("user alice logged");
+    drain.addLogMessage("user alice logged");
     const res2 = drain.addLogMessage("user bob logged");
     // Both are clustered with paramStr at position 1
     expect(res2.cluster.getTemplate()).toContain("<*>");
@@ -44,9 +44,7 @@ describe("Drain edge cases", () => {
 
   it("buildStrategyChain with regex patterns", () => {
     const drain = new Drain({
-      customRegexPatterns: [
-        { regex: /^(\\d+)$/, template: "${paramStr}" },
-      ],
+      customRegexPatterns: [{ regex: /^(\\d+)$/, template: "${paramStr}" }],
     });
     drain.addLogMessage("123");
     expect(drain.idToCluster.size).toBe(1);

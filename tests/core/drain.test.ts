@@ -162,14 +162,14 @@ describe("Drain (ported from test_drain.py)", () => {
     ];
 
     const expected = [
-      "A A A",    // lru: []
-      "A A *",    // lru: ["A A A"]
-      "B A A",    // lru: ["B A A", "A A *"]
-      "B A *",    // lru: ["B A *", "A A *"]
-      "C A A",    // lru: ["C A A", "B A *"]
-      "C A *",    // lru: ["C A *", "B A *"]
-      "B A *",    // lru: ["B A *", "C A *"] — "B A A" matched existing template
-      "A A A",    // lru: ["A A A", "C A *"] — "A A *" was evicted, "A A A" recreated
+      "A A A", // lru: []
+      "A A *", // lru: ["A A A"]
+      "B A A", // lru: ["B A A", "A A *"]
+      "B A *", // lru: ["B A *", "A A *"]
+      "C A A", // lru: ["C A A", "B A *"]
+      "C A *", // lru: ["C A *", "B A *"]
+      "B A *", // lru: ["B A *", "C A *"] — "B A A" matched existing template
+      "A A A", // lru: ["A A A", "C A *"] — "A A *" was evicted, "A A A" recreated
     ];
 
     const actual: string[] = [];
@@ -198,14 +198,14 @@ describe("Drain (ported from test_drain.py)", () => {
     ];
 
     const expected = [
-      "A A A",    // lru: []
-      "A A *",    // lru: ["A A A"]
-      "A B A",    // lru: ["A B A", "A A *"]
-      "A B *",    // lru: ["A B *", "A A *"]
-      "A C A",    // lru: ["A C A", "A B *"]
-      "A C *",    // lru: ["A C *", "A B *"]
-      "A B *",    // lru: ["A B *", "A C *"] — "A B A" matched existing template
-      "A A A",    // lru: ["A A A", "A C *"] — "A A *" was evicted
+      "A A A", // lru: []
+      "A A *", // lru: ["A A A"]
+      "A B A", // lru: ["A B A", "A A *"]
+      "A B *", // lru: ["A B *", "A A *"]
+      "A C A", // lru: ["A C A", "A B *"]
+      "A C *", // lru: ["A C *", "A B *"]
+      "A B *", // lru: ["A B *", "A C *"] — "A B A" matched existing template
+      "A A A", // lru: ["A A A", "A C *"] — "A A *" was evicted
     ];
 
     const actual: string[] = [];
@@ -310,7 +310,10 @@ describe("Drain (additional edge cases)", () => {
 
   // T1.12: Numeric token parameterization
   it("should parameterize numeric tokens when enabled", () => {
-    const model = makeDrain({ parametrizeNumericTokens: true, paramStr: "<*>" });
+    const model = makeDrain({
+      parametrizeNumericTokens: true,
+      paramStr: "<*>",
+    });
     model.addLogMessage("error code 42 occurred");
     const res = model.addLogMessage("error code 99 occurred");
 
@@ -324,7 +327,12 @@ describe("Drain (additional edge cases)", () => {
     const res = model.addLogMessage("host_port:value_test");
     expect(res.changeType).toBe(ChangeType.ClusterCreated);
     // Should split into: "host", "port", "value", "test"
-    expect(res.cluster.logTemplateTokens).toEqual(["host", "port", "value", "test"]);
+    expect(res.cluster.logTemplateTokens).toEqual([
+      "host",
+      "port",
+      "value",
+      "test",
+    ]);
   });
 
   // T1.14: max_children limit
@@ -356,10 +364,10 @@ describe("Drain (additional edge cases)", () => {
     // Different message: new cluster
     types.push(model.addLogMessage("system restarted").changeType);
 
-    expect(types[0]).toBe(ChangeType.ClusterCreated);       // "user alice logged in"
+    expect(types[0]).toBe(ChangeType.ClusterCreated); // "user alice logged in"
     expect(types[1]).toBe(ChangeType.ClusterTemplateChanged); // bob → param
-    expect(types[2]).toBe(ChangeType.None);                 // carol → matched
-    expect(types[3]).toBe(ChangeType.ClusterCreated);       // different token count
+    expect(types[2]).toBe(ChangeType.None); // carol → matched
+    expect(types[3]).toBe(ChangeType.ClusterCreated); // different token count
   });
 
   // T1.16: cluster_id monotonicity

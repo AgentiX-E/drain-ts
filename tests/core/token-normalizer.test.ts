@@ -28,7 +28,10 @@ describe("RegexSubstitutionNormalizer", () => {
 
   it("should handle IP addresses", () => {
     const normalizer = new RegexSubstitutionNormalizer([
-      { regex: /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g, replacement: "${paramStr}" },
+      {
+        regex: /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g,
+        replacement: "${paramStr}",
+      },
     ]);
 
     const tokens = ["192.168.1.1", "user"];
@@ -85,13 +88,7 @@ describe("RegexCollapseNormalizer", () => {
       { regex: /\s*\(<NUM>\.<NUM>\s+KB\)/g, replacement: "" },
     ]);
 
-    const tokens = [
-      "<NUM>",
-      "bytes",
-      "(<NUM>.<NUM>",
-      "KB)",
-      "sent",
-    ];
+    const tokens = ["<NUM>", "bytes", "(<NUM>.<NUM>", "KB)", "sent"];
     const result = normalizer.normalize(tokens, "<NUM>");
     expect(result.tokens).toEqual(["<NUM>", "bytes", "sent"]);
     expect(result.changes.length).toBeGreaterThan(0);
@@ -198,10 +195,7 @@ describe("AdjacentConstantFusion", () => {
       ];
 
       fusion.learn(messages);
-      const result = fusion.normalize(
-        ["hello", "world", "foo", "bar"],
-        "<*>",
-      );
+      const result = fusion.normalize(["hello", "world", "foo", "bar"], "<*>");
       // "hello"+"world" → "hello<*>world", "foo"+"bar" → "foo<*>bar"
       expect(result.tokens).toEqual(["hello<*>world", "foo<*>bar"]);
     });
@@ -236,10 +230,7 @@ describe("AdjacentConstantFusion", () => {
       ];
 
       fusion.learn(messages);
-      const result = fusion.normalize(
-        ["123", "456", "ab", "cd"],
-        "<*>",
-      );
+      const result = fusion.normalize(["123", "456", "ab", "cd"], "<*>");
       // "123" and "456" are not alphabetic → don't fuse
       // "ab"+"cd" → fuse
       expect(result.tokens).toEqual(["123", "456", "ab<*>cd"]);
@@ -255,10 +246,7 @@ describe("AdjacentConstantFusion", () => {
       ];
 
       fusion.learn(messages);
-      const result = fusion.normalize(
-        ["a", "b", "<NUM>", "d"],
-        "<*>",
-      );
+      const result = fusion.normalize(["a", "b", "<NUM>", "d"], "<*>");
       // "a"+"b" → fuse (both alphabetic, no params)
       // "<NUM>" should NOT be fused (contains < and >)
       expect(result.tokens).toEqual(["a<*>b", "<NUM>", "d"]);
@@ -282,9 +270,9 @@ describe("AdjacentConstantFusion", () => {
 describe("TokenNormalizerPipeline", () => {
   it("should apply normalizers in registration order", () => {
     const pipeline = new TokenNormalizerPipeline()
-      .register(new RegexCollapseNormalizer([
-        { regex: /X/g, replacement: "Y" },
-      ]))
+      .register(
+        new RegexCollapseNormalizer([{ regex: /X/g, replacement: "Y" }]),
+      )
       .register(new AdjacentConstantFusion(1));
 
     // Learn phase on a batch
@@ -312,10 +300,9 @@ describe("TokenNormalizerPipeline", () => {
   });
 
   it("should report correct size", () => {
-    const pipeline = new TokenNormalizerPipeline()
-      .register(new RegexCollapseNormalizer([
-        { regex: /a/g, replacement: "b" },
-      ]));
+    const pipeline = new TokenNormalizerPipeline().register(
+      new RegexCollapseNormalizer([{ regex: /a/g, replacement: "b" }]),
+    );
 
     expect(pipeline.size).toBe(1);
     expect(pipeline.isEmpty).toBe(false);

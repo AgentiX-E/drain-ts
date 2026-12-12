@@ -42,7 +42,9 @@ function masking(): boolean {
 
 function lruCache(): boolean {
   const c = new LRUCache<string, string>(2);
-  c.set("a", "1"); c.set("b", "2"); c.set("c", "3");
+  c.set("a", "1");
+  c.set("b", "2");
+  c.set("c", "3");
   return c.get("a") === undefined && c.get("c") === "3";
 }
 
@@ -64,4 +66,11 @@ function runAll(): Record<string, boolean> {
   };
 }
 
-g["__drainBrowserTests"] = { runAll, drainBasic, jaccardDrain, masking, lruCache, matchInference };
+g["__drainBrowserTests"] = {
+  runAll,
+  drainBasic,
+  jaccardDrain,
+  masking,
+  lruCache,
+  matchInference,
+};

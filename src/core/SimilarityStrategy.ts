@@ -244,6 +244,13 @@ export class DiffRatioSimilarity implements SimilarityStrategy {
       return { similarity: 1.0, paramCount: 0, strategyName: this.name };
     }
 
+    // Different lengths → the sequences are not positionally comparable.
+    // Without this guard the loop below would read `undefined` past the end of
+    // the message and count every extra position as a difference.
+    if (len !== messageTokens.length) {
+      return { similarity: 0, paramCount: 0, strategyName: this.name };
+    }
+
     let diff = 0;
     let paramCount = 0;
     let nonParamTokens = 0;
@@ -275,10 +282,7 @@ export class DiffRatioSimilarity implements SimilarityStrategy {
 
     // If diff ratio is too high, this strategy considers the sequences
     // fundamentally different (returns low similarity)
-    const similarity =
-      diffRatio <= this.maxDiffRatio
-        ? 1.0 - diffRatio
-        : 0.0;
+    const similarity = diffRatio <= this.maxDiffRatio ? 1.0 - diffRatio : 0.0;
 
     // If includeParams is true, params boost the similarity
     const adjustedSimilarity = includeParams
@@ -317,42 +321,42 @@ export class JaccardIndexSimilarity implements SimilarityStrategy {
     templateTokens: readonly string[],
     messageTokens: readonly string[],
     paramStr: string,
-    includeParams: boolean,
+    _includeParams: boolean,
   ): SimilarityResult {
+    // Build both sets in a single pass. `includeParams` does not affect the
+    // set contents here — parameters are always excluded from the comparison,
+    // they only contribute to `paramCount`.
     let paramCount = 0;
-
-    // Filter out paramStr positions from template
-    const filteredTemplate: string[] = [];
-    for (const token of templateTokens) {
+    const set1 = new Set<string>();
+    for (let i = 0; i < templateTokens.length; i++) {
+      const token = templateTokens[i]!;
       if (token === paramStr) {
         paramCount++;
-      } else if (includeParams) {
-        filteredTemplate.push(token);
       } else {
-        filteredTemplate.push(token);
+        set1.add(token);
       }
     }
 
-    // Filter out paramStr positions from message (matching positions with template params)
-    const filteredMessage: string[] = [];
-    for (let i = 0; i < Math.min(templateTokens.length, messageTokens.length); i++) {
+    const set2 = new Set<string>();
+    const alignedLength = Math.min(templateTokens.length, messageTokens.length);
+    for (let i = 0; i < alignedLength; i++) {
       if (templateTokens[i] === paramStr) continue;
-      filteredMessage.push(messageTokens[i]!);
+      set2.add(messageTokens[i]!);
     }
-    // Add remaining message tokens (if message is longer)
+    // Remaining message tokens (if the message is longer than the template)
     for (let i = templateTokens.length; i < messageTokens.length; i++) {
-      filteredMessage.push(messageTokens[i]!);
+      set2.add(messageTokens[i]!);
     }
 
-    const set1 = new Set(filteredTemplate);
-    const set2 = new Set(filteredMessage);
-
-    const intersection = new Set([...set1].filter((x) => set2.has(x)));
-    const union = new Set([...set1, ...set2]);
+    let intersectionSize = 0;
+    for (const token of set1) {
+      if (set2.has(token)) intersectionSize++;
+    }
+    const unionSize = set1.size + set2.size - intersectionSize;
 
     let jaccard = 0;
-    if (union.size > 0) {
-      jaccard = intersection.size / union.size;
+    if (unionSize > 0) {
+      jaccard = intersectionSize / unionSize;
     }
 
     // Gain factor compensates for Jaccard's naturally lower scores
@@ -400,12 +404,14 @@ export class TermPairOverlapSimilarity implements SimilarityStrategy {
     // Filter out paramStr tokens
     const seq1 = templateTokens.filter((t) => t !== paramStr);
     const seq2 = messageTokens.filter((t) => t !== paramStr);
+    // paramCount is derivable from the filtered length — no third pass needed.
+    const paramCount = templateTokens.length - seq1.length;
 
     if (seq1.length === 0 && seq2.length === 0) {
-      return { similarity: 1.0, paramCount: templateTokens.length, strategyName: this.name };
+      return { similarity: 1.0, paramCount, strategyName: this.name };
     }
     if (seq1.length === 0 || seq2.length === 0) {
-      return { similarity: 0, paramCount: templateTokens.length, strategyName: this.name };
+      return { similarity: 0, paramCount, strategyName: this.name };
     }
 
     // Generate term pairs for both sequences
@@ -423,7 +429,7 @@ export class TermPairOverlapSimilarity implements SimilarityStrategy {
 
     return {
       similarity: similarity >= this.minOverlapRatio ? similarity : 0,
-      paramCount: templateTokens.filter((t) => t === paramStr).length,
+      paramCount,
       strategyName: this.name,
     };
   }
@@ -453,9 +459,7 @@ export class TermPairOverlapSimilarity implements SimilarityStrategy {
  * Chain: PositionWiseSimilarity only
  */
 export function createDefaultSimilarityChain(): SimilarityStrategyChain {
-  return new SimilarityStrategyChain().register(
-    new PositionWiseSimilarity(),
-  );
+  return new SimilarityStrategyChain().register(new PositionWiseSimilarity());
 }
 
 /**

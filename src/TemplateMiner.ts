@@ -27,6 +27,8 @@ import {
   PositionDiffMergeStrategy,
 } from "./core/ClusterMergeStrategy.js";
 import * as zlib from "node:zlib";
+import { VERSION } from "./version.js";
+import { toError } from "./util/errors.js";
 
 // ============================================================
 // Helpers
@@ -41,6 +43,21 @@ const decoder = new TextDecoder();
  */
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Compiled parameter-extraction regex plus its capture-group → mask mapping. */
+/** One named capture group of a compiled parameter-extraction regex. */
+interface ExtractionGroup {
+  /** Name of the named capture group in the compiled regex. */
+  readonly groupName: string;
+  /** Mask name the placeholder carried in the template (e.g. "IP", "*"). */
+  readonly maskName: string;
+}
+
+interface ExtractionPattern {
+  readonly regex: RegExp;
+  /** Capture groups in template order — one per placeholder. */
+  readonly groups: readonly ExtractionGroup[];
 }
 
 /**
@@ -101,17 +118,26 @@ export class TemplateMiner {
   /** Post-training cluster merge pipeline. */
   private readonly _mergePipeline: ClusterMergePipeline;
 
-  /** LRU cache for parameter extraction regexes: (template, exactMatching) → compiled RegExp. */
-  private readonly _extractionCache: LRUCache<string, RegExp>;
-
-  /** LRU cache for param-name-to-mask-name mappings. Keyed same as _extractionCache. */
-  private readonly _extractionMappingCache: LRUCache<string, Record<string, string>>;
+  /**
+   * Cached parameter-extraction artifacts, keyed by `template + exactMatching`.
+   *
+   * One entry holds both the compiled regex and its group→mask mapping, so a
+   * cache lookup is a single probe instead of two independent LRU lookups that
+   * could (and did) evict out of sync with each other.
+   */
+  private readonly _extractionCache: LRUCache<string, ExtractionPattern>;
 
   /** Profiler instance (NullProfiler by default, SimpleProfiler when enabled). */
   readonly profiler: Profiler;
 
   /** Timestamp (seconds) of the last snapshot save. Initialized to now to prevent immediate periodic save. */
   private _lastSnapshotTimestamp: number = Date.now() / 1000;
+
+  /**
+   * Parameter placeholder used for masked values (e.g. `<*>`), derived once from
+   * `maskPrefix`/`maskSuffix` instead of being re-created on every message.
+   */
+  private readonly _paramStr: string;
 
   /**
    * Promise that resolves when async state loading completes.
@@ -152,6 +178,7 @@ export class TemplateMiner {
 
     // Build paramStr from mask prefix/suffix: "<*>" by default
     const paramStr = `${config.maskPrefix}*${config.maskSuffix}`;
+    this._paramStr = paramStr;
 
     // Create the Drain engine (Drain or JaccardDrain based on config.engine)
     const DrainCtor = config.engine === "JaccardDrain" ? JaccardDrain : Drain;
@@ -216,10 +243,10 @@ export class TemplateMiner {
       );
     }
 
-    // Initialize regex caches for parameter extraction
-    const cacheCapacity = config.parameterExtractionCacheCapacity;
-    this._extractionCache = new LRUCache(cacheCapacity);
-    this._extractionMappingCache = new LRUCache(cacheCapacity);
+    // Initialize the parameter-extraction cache
+    this._extractionCache = new LRUCache(
+      config.parameterExtractionCacheCapacity,
+    );
 
     // Initialize profiler
     this.profiler = config.profilingEnabled
@@ -232,9 +259,11 @@ export class TemplateMiner {
       const loadResult = this._persistence.loadState();
       if (loadResult instanceof Promise) {
         this.initPromise = loadResult.then(
-          (buf) => { this._doLoad(buf); },
+          (buf) => {
+            this._doLoad(buf);
+          },
           (err: unknown) => {
-            const error = err instanceof Error ? err : new Error(String(err));
+            const error = toError(err);
             if (this.config.onError) {
               this.config.onError("loadState", error);
             } else {
@@ -269,10 +298,12 @@ export class TemplateMiner {
    * miner.addLogMessage("first message");
    * ```
    */
-  static async create(options: {
-    config?: TemplateMinerConfig;
-    persistenceHandler?: PersistenceHandler | null | undefined;
-  } = {}): Promise<TemplateMiner> {
+  static async create(
+    options: {
+      config?: TemplateMinerConfig;
+      persistenceHandler?: PersistenceHandler | null | undefined;
+    } = {},
+  ): Promise<TemplateMiner> {
     const miner = new TemplateMiner(options);
     if (miner.initPromise) {
       await miner.initPromise;
@@ -373,20 +404,25 @@ export class TemplateMiner {
     const maskedContent = this.masker.mask(preprocessed);
     this.profiler.endSection("mask");
 
-    // Phase 1.5: Token normalization (pre-clustering)
-    let clusterInput = maskedContent;
-    if (!this._normalizerPipeline.isEmpty) {
-      const tokens = this.drain.getContentAsTokens(maskedContent);
-      const normalized = this._normalizerPipeline.normalize(
-        tokens,
-        `${this.config.maskPrefix}*${this.config.maskSuffix}`,
-      );
-      clusterInput = normalized.tokens.join(" ");
-    }
-
-    // Phase 2: Cluster
+    // Phase 1.5 + 2: Token normalization (pre-clustering) and clustering.
+    //
+    // When normalizers are configured the message is tokenized here and handed
+    // to the engine already tokenized — previously the tokens were joined back
+    // into a string and re-tokenized inside Drain, doubling tokenization cost
+    // for every message.
     this.profiler.startSection("drain");
-    const { cluster, changeType } = this.drain.addLogMessage(clusterInput);
+    let cluster: LogCluster;
+    let changeType: (typeof ChangeType)[keyof typeof ChangeType];
+    if (this._normalizerPipeline.isEmpty) {
+      ({ cluster, changeType } = this.drain.addLogMessage(maskedContent));
+    } else {
+      const tokens = this.drain.getContentAsTokens(maskedContent);
+      const normalized = this._normalizerPipeline.normalizeTokens(
+        tokens,
+        this._paramStr,
+      );
+      ({ cluster, changeType } = this.drain._addTokens(normalized));
+    }
     this.profiler.endSection("drain");
 
     // Phase 3: Conditional persistence
@@ -397,7 +433,7 @@ export class TemplateMiner {
       cluster.clusterId,
     );
     if (snapshotReason !== null) {
-      this._saveState(snapshotReason);
+      this._maybeSaveState(snapshotReason);
     }
     this.profiler.endSection("save_state");
 
@@ -432,15 +468,17 @@ export class TemplateMiner {
       : logMessage;
     const maskedContent = this.masker.mask(preprocessed);
 
-    // Apply token normalization
+    // Apply token normalization. The engine re-tokenizes whitespace-joined
+    // tokens identically, so joining here keeps `match()` on the public
+    // string-based API while avoiding a second set of normalizer passes.
     let matchInput = maskedContent;
     if (!this._normalizerPipeline.isEmpty) {
       const tokens = this.drain.getContentAsTokens(maskedContent);
-      const normalized = this._normalizerPipeline.normalize(
+      const normalized = this._normalizerPipeline.normalizeTokens(
         tokens,
-        `${this.config.maskPrefix}*${this.config.maskSuffix}`,
+        this._paramStr,
       );
-      matchInput = normalized.tokens.join(" ");
+      matchInput = normalized.join(" ");
     }
 
     return this.drain.match(matchInput, fullSearchStrategy);
@@ -491,32 +529,22 @@ export class TemplateMiner {
 
     const cacheKey = `${logTemplate}\x00${String(exactMatching)}`;
 
-    let regex = this._extractionCache.get(cacheKey);
-    let paramNameToMaskName = this._extractionMappingCache.get(cacheKey);
-
-    if (!regex || !paramNameToMaskName) {
-      const built = this._buildExtractionRegex(logTemplate, exactMatching);
-      regex = built.regex;
-      paramNameToMaskName = built.paramNameToMaskName;
-      this._extractionCache.set(cacheKey, regex);
-      this._extractionMappingCache.set(cacheKey, paramNameToMaskName);
+    let pattern = this._extractionCache.get(cacheKey);
+    if (!pattern) {
+      pattern = this._buildExtractionRegex(logTemplate, exactMatching);
+      this._extractionCache.set(cacheKey, pattern);
     }
 
-    const match = regex.exec(processedMessage);
+    const match = pattern.regex.exec(processedMessage);
     if (!match || !match.groups) return [];
 
-    const result: ExtractedParameter[] = [];
-    for (const paramName of Object.keys(paramNameToMaskName)) {
-      const value = match.groups[paramName];
-      if (value !== undefined) {
-        result.push({
-          value,
-          maskName: paramNameToMaskName[paramName]!,
-        });
-      }
-    }
-
-    return result;
+    const groups = match.groups;
+    return pattern.groups.map(({ groupName, maskName }) => ({
+      // Every group is a required capture group in the compiled regex, so a
+      // successful match always populates it.
+      value: groups[groupName]!,
+      maskName,
+    }));
   }
 
   /**
@@ -558,11 +586,8 @@ export class TemplateMiner {
   private _buildExtractionRegex(
     template: string,
     exactMatching: boolean,
-  ): {
-    regex: RegExp;
-    paramNameToMaskName: Record<string, string>;
-  } {
-    const paramNameToMaskName: Record<string, string> = {};
+  ): ExtractionPattern {
+    const groups: ExtractionGroup[] = [];
     let paramCounter = 0;
 
     const getNextParamName = (): string => {
@@ -602,7 +627,6 @@ export class TemplateMiner {
       if (closeIdx === -1) {
         // No closing suffix — treat rest as literal
         parts.push(escapeRegex(prefix + remaining));
-        remaining = "";
         break;
       }
 
@@ -613,23 +637,26 @@ export class TemplateMiner {
 
       if (maskName === "*" || !exactMatching) {
         // Universal wildcard or inexact mode: match any characters
-        paramNameToMaskName[paramGroupName] = maskName;
+        groups.push({ groupName: paramGroupName, maskName });
         parts.push(`(?<${paramGroupName}>.+?)`);
       } else if (this.masker.maskNames.includes(maskName)) {
         // Known mask name with exact matching
-        paramNameToMaskName[paramGroupName] = maskName;
-        const instructions = this.masker.instructionsByMaskName(maskName);
-        if (instructions.length === 0) {
-          parts.push(`(?<${paramGroupName}>.+?)`);
-        } else {
-          const patterns = instructions
-            .filter((inst): inst is MaskingInstruction => "regexPattern" in inst)
-            .map((inst) => sanitizeRegexForCapture(inst.regexPattern));
-          parts.push(`(?<${paramGroupName}>${patterns.join("|")})`);
-        }
+        groups.push({ groupName: paramGroupName, maskName });
+        const patterns = this.masker
+          .instructionsByMaskName(maskName)
+          .filter((inst): inst is MaskingInstruction => "regexPattern" in inst)
+          .map((inst) => sanitizeRegexForCapture(inst.regexPattern));
+        // Custom instructions may expose a mask name without a regex (for
+        // example a purely static mask). Fall back to the universal wildcard
+        // instead of emitting an empty capture group, which would never match.
+        parts.push(
+          patterns.length > 0
+            ? `(?<${paramGroupName}>${patterns.join("|")})`
+            : `(?<${paramGroupName}>.+?)`,
+        );
       } else {
         // Unknown mask name — treat as generic wildcard
-        paramNameToMaskName[paramGroupName] = maskName;
+        groups.push({ groupName: paramGroupName, maskName });
         parts.push(`(?<${paramGroupName}>.+?)`);
       }
     }
@@ -641,18 +668,19 @@ export class TemplateMiner {
     // Anchor to start and end
     const finalRegex = new RegExp(`^${templateRegex}$`);
 
-    return { regex: finalRegex, paramNameToMaskName };
+    return { regex: finalRegex, groups };
   }
 
   // ============================================================
   // Persistence — maps to Python TemplateMiner.save_state/load_state
   // ============================================================
 
-  private _saveState(snapshotReason: string): void {
-    if (!this._persistence) return;
-
+  private _saveState(
+    persistence: PersistenceHandler,
+    snapshotReason: string,
+  ): void {
     const snapshot = {
-      version: "0.1.1",
+      version: VERSION,
       clusters_counter: this.drain.clustersCounter,
       clusters: [...this.drain.idToCluster.values()].map((c) => ({
         cluster_id: c.clusterId,
@@ -667,15 +695,13 @@ export class TemplateMiner {
     // Python: if config.snapshot_compress_state → zlib.compress + base64.b64encode
     if (this.config.snapshotCompressState) {
       const compressed = zlib.deflateSync(state);
-      state = encoder.encode(
-        Buffer.from(compressed).toString("base64"),
-      );
+      state = encoder.encode(Buffer.from(compressed).toString("base64"));
     }
 
-    const result = this._persistence.saveState(state);
+    const result = persistence.saveState(state);
     if (result instanceof Promise) {
       result.catch((err: unknown) => {
-        const error = err instanceof Error ? err : new Error(String(err));
+        const error = toError(err);
         if (this.config.onError) {
           this.config.onError(`saveState(${snapshotReason})`, error);
         } else {
@@ -722,7 +748,11 @@ export class TemplateMiner {
 
     if (!snapshot.clusters || !Array.isArray(snapshot.clusters)) return;
 
+    // Reset both the cluster map and the prefix tree so loading a snapshot into
+    // an already-populated miner is idempotent. Previously only the cluster map
+    // was cleared, leaving tree nodes referencing clusters that no longer exist.
     this.drain.idToCluster.clear();
+    this.drain.rootNode.keyToChildNode.clear();
 
     // Restore clusters counter from snapshot (avoids O(n) re-scan)
     if (typeof snapshot.clusters_counter === "number") {
@@ -737,7 +767,10 @@ export class TemplateMiner {
     }
 
     // Fallback for pre-0.1.1 snapshots without clusters_counter
-    if (typeof snapshot.clusters_counter !== "number" && this.drain.clustersCounter === 0) {
+    if (
+      typeof snapshot.clusters_counter !== "number" &&
+      this.drain.clustersCounter === 0
+    ) {
       for (const c of snapshot.clusters) {
         if (c.cluster_id > this.drain.clustersCounter) {
           this.drain.clustersCounter = c.cluster_id;
@@ -751,7 +784,7 @@ export class TemplateMiner {
   // ============================================================
 
   private _getSnapshotReason(
-    changeType: typeof ChangeType[keyof typeof ChangeType],
+    changeType: (typeof ChangeType)[keyof typeof ChangeType],
     clusterId: number,
   ): string | null {
     if (changeType !== ChangeType.None) {
@@ -761,10 +794,25 @@ export class TemplateMiner {
     const now = Date.now() / 1000;
     const elapsed = now - this._lastSnapshotTimestamp;
     if (elapsed >= this.config.snapshotIntervalMinutes * 60) {
-      this._lastSnapshotTimestamp = now;
       return "periodic";
     }
 
     return null;
+  }
+
+  /**
+   * Saves a snapshot (if persistence is configured) and resets the periodic
+   * timer.
+   *
+   * Python: `TemplateMiner.add_log_message` → `save_state()` followed by
+   * `self.last_snapshot_time = time.time()`, for every save (not only periodic
+   * ones). Keeping the timer untouched after a change-triggered save made the
+   * next periodic snapshot fire earlier than configured.
+   */
+  private _maybeSaveState(snapshotReason: string): void {
+    const persistence = this._persistence;
+    if (!persistence) return;
+    this._saveState(persistence, snapshotReason);
+    this._lastSnapshotTimestamp = Date.now() / 1000;
   }
 }

@@ -1,7 +1,7 @@
 /**
  * I23 coverage hardening — edge case tests for DrainStream, RoundRobinPool, Profiler, and TemplateMinerConfig.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { DrainStream, createDrainStream } from "../../src/DrainStream.js";
 import { TemplateMinerConfig } from "../../src/TemplateMinerConfig.js";
 import { SimpleProfiler } from "../../src/Profiler.js";
@@ -86,7 +86,6 @@ describe("DrainStream edge cases", () => {
 
 describe("Profiler edge cases", () => {
   let profiler: SimpleProfiler;
-  let consoleLogSpy: any;
 
   beforeEach(() => {
     profiler = new SimpleProfiler();
@@ -217,7 +216,7 @@ describe("TemplateMinerConfig INI parsing edge cases", () => {
 // Additional edge cases are tested there
 
 // ============================================================
-// Drain.getRootKey edge cases  
+// Drain.getRootKey edge cases
 // ============================================================
 
 import { Drain } from "../../src/core/Drain.js";

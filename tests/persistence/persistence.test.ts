@@ -173,11 +173,11 @@ describe("Snapshot compression", () => {
   it("should compress and decompress snapshot state", () => {
     const handler = new MemoryPersistence();
     const config = TemplateMinerConfig.from({ snapshotCompressState: true });
-    
+
     const minerA = new TemplateMiner({ config, persistenceHandler: handler });
     minerA.addLogMessage("message one");
     minerA.addLogMessage("message two");
-    
+
     // Load into miner B — should decompress correctly
     const minerB = new TemplateMiner({ config, persistenceHandler: handler });
     expect(minerB.drain.clustersCounter).toBe(1);
@@ -190,10 +190,10 @@ describe("FilePersistence: catch non-Error branch", () => {
     // We test via writing invalid data and reading it back
     const path = "/tmp/drain-ts-corrupt-" + Date.now();
     const fp = new FilePersistence(path);
-    
+
     // Write valid data first, then we'll corrupt it
     fp.saveState(new TextEncoder().encode("corrupted"));
-    
+
     // Now trigger read which should succeed (valid state)
     const result = fp.loadState();
     // L57 catch is for cases where read fails (e.g., permission denied)

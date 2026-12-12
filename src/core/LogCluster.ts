@@ -47,10 +47,17 @@ export class LogCluster {
    * Replace template tokens. Uses whole-value assignment (not mutation)
    * to maintain immutability — mirrors Python tuple semantics.
    *
+   * Tokens produced by `createTemplate()` are already frozen; in that case the
+   * array is adopted as-is instead of being copied and frozen a second time
+   * (the previous behaviour allocated two arrays and ran two `Object.freeze`
+   * passes for every template update).
+   *
    * Python: match_cluster.log_template_tokens = tuple(new_template_tokens)
    */
   set logTemplateTokens(tokens: readonly string[]) {
-    this._logTemplateTokens = Object.freeze([...tokens]);
+    this._logTemplateTokens = Object.isFrozen(tokens)
+      ? tokens
+      : Object.freeze([...tokens]);
   }
 
   /**

@@ -67,9 +67,9 @@ describe("UUID_MASK", () => {
 
   it("should mask compact UUIDs", () => {
     const masker = new LogMasker([UUID_MASK], "<", ">");
-    expect(
-      masker.mask("id 550e8400e29b41d4a716446655440000"),
-    ).toBe("id <UUID>");
+    expect(masker.mask("id 550e8400e29b41d4a716446655440000")).toBe(
+      "id <UUID>",
+    );
   });
 });
 
@@ -107,9 +107,7 @@ describe("HOST_PORT_MASK", () => {
   it("should mask hostname:port patterns", () => {
     const masker = new LogMasker([HOST_PORT_MASK], "<", ">");
     expect(masker.mask("proxy.example.com:5070")).toBe("<HOST_PORT>");
-    expect(masker.mask("from proxy.example.com:5070")).toBe(
-      "from <HOST_PORT>",
-    );
+    expect(masker.mask("from proxy.example.com:5070")).toBe("from <HOST_PORT>");
     expect(masker.mask("10.0.0.1:8080 connection")).toBe(
       "<HOST_PORT> connection",
     );
@@ -118,12 +116,12 @@ describe("HOST_PORT_MASK", () => {
   it("should mask hostname:port with multiple subdomains", () => {
     const masker = new LogMasker([HOST_PORT_MASK], "<", ">");
     // 5-component hostname common in Proxifier
-    expect(
-      masker.mask("proxy.cse.cuhk.edu.hk:5070 close"),
-    ).toBe("<HOST_PORT> close");
-    expect(
-      masker.mask("101.0.12.7.0.rst8.r.skype.net:12350"),
-    ).toBe("<HOST_PORT>");
+    expect(masker.mask("proxy.cse.cuhk.edu.hk:5070 close")).toBe(
+      "<HOST_PORT> close",
+    );
+    expect(masker.mask("101.0.12.7.0.rst8.r.skype.net:12350")).toBe(
+      "<HOST_PORT>",
+    );
   });
 
   it("should mask IPv4:port when IP_MASK is absent", () => {
@@ -170,11 +168,7 @@ describe("Masking instruction order", () => {
     // BUG: when NUM runs before HOST_PORT, :5070 → :<NUM> and
     // HOST_PORT regex (expecting :\\d+) silently fails.
     // The hostname portion stays unmasked, causing cluster explosion.
-    const masker = new LogMasker(
-      [HOST_PORT_MASK, NUM_MASK],
-      "<",
-      ">",
-    );
+    const masker = new LogMasker([HOST_PORT_MASK, NUM_MASK], "<", ">");
     const msg =
       "proxy.cse.cuhk.edu.hk:5070 close, 0 bytes sent, 0 bytes received";
     const result = masker.mask(msg);
@@ -197,11 +191,7 @@ describe("Masking instruction order", () => {
   });
 
   it("EXTENDED_MASKING_INSTRUCTIONS: should mask Proxifier message correctly", () => {
-    const masker = new LogMasker(
-      [...EXTENDED_MASKING_INSTRUCTIONS],
-      "<",
-      ">",
-    );
+    const masker = new LogMasker([...EXTENDED_MASKING_INSTRUCTIONS], "<", ">");
     const msg =
       "proxy.cse.cuhk.edu.hk:5070 close, 0 bytes sent, 0 bytes received, lifetime <1 sec";
     const result = masker.mask(msg);
@@ -213,11 +203,7 @@ describe("Masking instruction order", () => {
   });
 
   it("should not regress IP masking when HOST_PORT precedes NUM", () => {
-    const masker = new LogMasker(
-      [IP_MASK, HOST_PORT_MASK, NUM_MASK],
-      "<",
-      ">",
-    );
+    const masker = new LogMasker([IP_MASK, HOST_PORT_MASK, NUM_MASK], "<", ">");
     // IP should still be masked before HOST_PORT sees it
     expect(masker.mask("from 192.168.1.1 port 8080")).toBe(
       "from <IP> port <NUM>",
@@ -230,11 +216,7 @@ describe("Masking instruction order", () => {
     // so the lookahead matches). HOST_PORT then runs on <IP>:8080 but
     // the mask prefix "<" is not [\\w], so HOST_PORT cannot match.
     // NUM handles the remaining 8080. Result: <IP>:<NUM>.
-    const masker = new LogMasker(
-      [IP_MASK, HOST_PORT_MASK, NUM_MASK],
-      "<",
-      ">",
-    );
+    const masker = new LogMasker([IP_MASK, HOST_PORT_MASK, NUM_MASK], "<", ">");
     expect(masker.mask("192.168.1.1:8080 connection")).toBe(
       "<IP>:<NUM> connection",
     );
@@ -245,11 +227,7 @@ describe("Masking instruction order", () => {
   });
 
   it("should handle messages with multiple hostname:port and IP patterns", () => {
-    const masker = new LogMasker(
-      [IP_MASK, HOST_PORT_MASK, NUM_MASK],
-      "<",
-      ">",
-    );
+    const masker = new LogMasker([IP_MASK, HOST_PORT_MASK, NUM_MASK], "<", ">");
     const msg =
       "10.0.0.1 connected to proxy.example.com:5070 and proxy2.example.com:8080";
     expect(masker.mask(msg)).toBe(

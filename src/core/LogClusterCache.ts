@@ -15,11 +15,16 @@ import type { LogCluster } from "./LogCluster.js";
  * This dual-access pattern matches Python's behavior where `Cache.__getitem__`
  * triggers LRU update but `LogClusterCache.get()` (calling `Cache.__getitem__`
  * directly) does not.
+ *
+ * Implementation note: recency is encoded in the insertion order of the
+ * underlying `Map` (ECMA-262 guarantees stable insertion order plus O(1)
+ * `delete`/`set`). This replaces a `number[]` side index whose
+ * `indexOf`/`splice`/`shift` calls made every `touch()` and every eviction
+ * O(n), which dominated the cost of `maxClusters`-bounded training runs.
  */
 
 export class LogClusterCache implements Map<number, LogCluster> {
   private readonly _store: Map<number, LogCluster>;
-  private readonly _accessOrder: number[] = [];
   private readonly _maxSize: number;
 
   /**
@@ -44,19 +49,18 @@ export class LogClusterCache implements Map<number, LogCluster> {
 
   clear(): void {
     this._store.clear();
-    this._accessOrder.length = 0;
   }
 
   delete(key: number): boolean {
-    const idx = this._accessOrder.indexOf(key);
-    if (idx >= 0) {
-      this._accessOrder.splice(idx, 1);
-    }
     return this._store.delete(key);
   }
 
   forEach(
-    callback: (value: LogCluster, key: number, map: Map<number, LogCluster>) => void,
+    callback: (
+      value: LogCluster,
+      key: number,
+      map: Map<number, LogCluster>,
+    ) => void,
   ): void {
     this._store.forEach((value, key) => callback(value, key, this));
   }
@@ -66,16 +70,11 @@ export class LogClusterCache implements Map<number, LogCluster> {
   }
 
   set(key: number, value: LogCluster): this {
-    const existed = this._store.has(key);
+    // `Map.set` on an existing key keeps its original insertion position, so
+    // replacing a value does not change its LRU position — this mirrors the
+    // Python implementation, where overwriting a key does not move it.
     this._store.set(key, value);
-
-    if (!existed) {
-      this._accessOrder.push(key);
-      this._evictIfNeeded();
-    }
-    // If the key already existed, we don't update the access order.
-    // This mirrors Python behavior where replacing an existing key
-    // doesn't change its LRU position.
+    this._evictIfNeeded();
     return this;
   }
 
@@ -123,13 +122,12 @@ export class LogClusterCache implements Map<number, LogCluster> {
    * to ensure the cluster is marked as recently used.
    */
   touch(key: number): void {
-    if (!this._store.has(key)) return;
+    const cluster = this._store.get(key);
+    if (cluster === undefined) return;
 
-    const idx = this._accessOrder.indexOf(key);
-    if (idx >= 0) {
-      this._accessOrder.splice(idx, 1);
-      this._accessOrder.push(key);
-    }
+    // Re-insert to move the key to the most-recently-used end (O(1)).
+    this._store.delete(key);
+    this._store.set(key, cluster);
   }
 
   // ============================================================
@@ -138,11 +136,18 @@ export class LogClusterCache implements Map<number, LogCluster> {
 
   /**
    * Evicts the least-recently-used cluster(s) until the size is within limits.
+   *
+   * The first key of a `Map` is the least recently used entry, so eviction
+   * removes from the front of the iteration order.
    */
   private _evictIfNeeded(): void {
-    while (this._store.size > this._maxSize && this._accessOrder.length > 0) {
-      const lruKey = this._accessOrder.shift()!;
-      this._store.delete(lruKey);
+    let excess = this._store.size - this._maxSize;
+    if (excess <= 0) return;
+
+    for (const key of this._store.keys()) {
+      if (excess <= 0) break;
+      this._store.delete(key);
+      excess--;
     }
   }
 }

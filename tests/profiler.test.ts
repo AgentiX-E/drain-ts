@@ -1,7 +1,7 @@
 /**
  * Profiling tests — ported from Drain3 test suite, extended for new features.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { NullProfiler, SimpleProfiler } from "../src/Profiler.js";
 
 describe("NullProfiler", () => {
@@ -66,7 +66,10 @@ describe("SimpleProfiler: basic", () => {
     const p = new SimpleProfiler(0, "total", (msg) => output.push(msg));
     p.startSection("slow");
     const start = performance.now();
-    while (performance.now() - start < 3) {} // ~3ms
+    // Busy-wait ~3ms so the two sections differ measurably.
+    while (performance.now() - start < 3) {
+      /* spin */
+    }
     p.endSection("slow");
     p.startSection("fast");
     p.endSection("fast");

@@ -3,7 +3,6 @@ import { LogCluster } from "./LogCluster.js";
 import { LogClusterCache } from "./LogClusterCache.js";
 import { ChangeType, type MatchStrategy } from "./types.js";
 import type { DrainOptions } from "./types.js";
-import type { TemplatePatternStrategyChain } from "./TemplatePatternStrategy.js";
 import type { SimilarityStrategyChain } from "./SimilarityStrategy.js";
 import {
   createDefaultSimilarityChain,
@@ -11,12 +10,18 @@ import {
 } from "./SimilarityStrategy.js";
 import type { ClusterMergePipeline } from "./ClusterMergeStrategy.js";
 import {
-  AffixPreservingStrategy,
-  ExactMatchStrategy,
-  FullTokenParameterizationStrategy,
-  RegexParameterizationStrategy,
-  TemplatePatternStrategyChain as StrategyChain,
+  buildStrategyChain as buildStrategyChainFromOptions,
+  type TemplatePatternStrategyChain,
 } from "./TemplatePatternStrategy.js";
+
+/**
+ * Matches maximal runs of non-whitespace characters.
+ *
+ * Hoisted to module scope so the hot tokenization path does not allocate a new
+ * RegExp object per message. `String.prototype.match` resets `lastIndex` for
+ * global patterns, so sharing the instance is safe.
+ */
+const TOKEN_PATTERN = /\S+/g;
 
 /**
  * Abstract base class for Drain algorithm implementations.
@@ -181,35 +186,12 @@ export abstract class DrainBase {
       readonly confidence?: number;
     }>;
   }): TemplatePatternStrategyChain {
-    // If custom strategies provided, use them directly
-    if (options.templatePatternStrategies) {
-      return new StrategyChain().registerAll(
-        options.templatePatternStrategies,
-      );
-    }
-
-    // Build from configuration options
-    const chain = new StrategyChain();
-
-    // Always register exact match (highest priority)
-    chain.register(new ExactMatchStrategy());
-
-    // Register regex patterns if provided
-    if (options.customRegexPatterns.length > 0) {
-      chain.register(
-        new RegexParameterizationStrategy(options.customRegexPatterns),
-      );
-    }
-
-    // Register affix-preserving if enabled
-    if (options.enableAffixPreserving) {
-      chain.register(new AffixPreservingStrategy(options.minAffixLength));
-    }
-
-    // Always register full-token fallback (lowest priority)
-    chain.register(new FullTokenParameterizationStrategy());
-
-    return chain;
+    return buildStrategyChainFromOptions({
+      strategies: options.templatePatternStrategies,
+      enableAffixPreserving: options.enableAffixPreserving,
+      minAffixLength: options.minAffixLength,
+      customRegexPatterns: options.customRegexPatterns,
+    });
   }
 
   // ============================================================
@@ -313,15 +295,50 @@ export abstract class DrainBase {
    * 1. strip leading/trailing whitespace
    * 2. replace extra delimiters with spaces
    * 3. split on whitespace, filtering empty tokens
+   *
+   * `String.prototype.replaceAll` matches Python's `str.replace(delimiter, " ")`
+   * semantics (literal, all occurrences) without the intermediate array that
+   * `split().join()` allocates. `match(/\S+/g)` performs the split and the
+   * empty-token filter in a single pass.
    */
   getContentAsTokens(content: string): string[] {
     let processed = content.trim();
     for (const delimiter of this.extraDelimiters) {
-      // Python: content.replace(delimiter, " ")
-      // Using split+join to match Python's str.replace behavior for plain strings
-      processed = processed.split(delimiter).join(" ");
+      processed = processed.replaceAll(delimiter, " ");
     }
-    return processed.split(/\s+/).filter((t) => t.length > 0);
+    // Non-whitespace runs are exactly the non-empty results of splitting on
+    // whitespace, so an empty message yields no tokens (match → null).
+    return processed.match(TOKEN_PATTERN) ?? [];
+  }
+
+  /**
+   * Appends a cluster ID to a leaf node's candidate list.
+   *
+   * In Drain3 the leaf list is re-filtered against `id_to_cluster` on every
+   * insertion, which keeps the list free of LRU-evicted IDs but costs O(k) per
+   * message. When no LRU bound is configured (`maxClusters === null`) nothing
+   * can ever be evicted, so the filter is pure overhead and the ID is appended
+   * directly. With a bound, the list is compacted in place (no reallocation).
+   *
+   * @param node - Leaf node receiving the cluster ID.
+   * @param clusterId - ID of the cluster being inserted.
+   */
+  protected appendClusterId(node: Node, clusterId: number): void {
+    if (this.maxClusters === null) {
+      node.clusterIds.push(clusterId);
+      return;
+    }
+
+    const ids = node.clusterIds;
+    let writeIdx = 0;
+    for (let readIdx = 0; readIdx < ids.length; readIdx++) {
+      const id = ids[readIdx]!;
+      if (this.idToCluster.has(id)) {
+        ids[writeIdx++] = id;
+      }
+    }
+    ids.length = writeIdx;
+    ids.push(clusterId);
   }
 
   /**
@@ -486,10 +503,26 @@ export abstract class DrainBase {
    */
   addLogMessage(content: string): {
     cluster: LogCluster;
-    changeType: typeof ChangeType[keyof typeof ChangeType];
+    changeType: (typeof ChangeType)[keyof typeof ChangeType];
   } {
-    const contentTokens = this.getContentAsTokens(content);
+    return this._addTokens(this.getContentAsTokens(content));
+  }
 
+  /**
+   * Processes an already-tokenized log message.
+   *
+   * Internal fast path for `TemplateMiner`, which tokenizes during token
+   * normalization and would otherwise pay for an extra join + re-tokenize
+   * round-trip per message. Callers outside the package should use
+   * `addLogMessage()`, which applies the same tokenization rules.
+   *
+   * @internal
+   * @param contentTokens - Tokenized log message (see `getContentAsTokens`).
+   */
+  _addTokens(contentTokens: readonly string[]): {
+    cluster: LogCluster;
+    changeType: (typeof ChangeType)[keyof typeof ChangeType];
+  } {
     // Phase 1: Tree search
     let matchCluster = this.treeSearch(
       this.rootNode,
@@ -498,7 +531,7 @@ export abstract class DrainBase {
       false,
     );
 
-    let changeType: typeof ChangeType[keyof typeof ChangeType];
+    let changeType: (typeof ChangeType)[keyof typeof ChangeType];
 
     if (matchCluster === null) {
       // Phase 2: Create new cluster
@@ -512,21 +545,27 @@ export abstract class DrainBase {
       changeType = ChangeType.ClusterCreated;
     } else {
       // Phase 3: Update existing cluster
+      const currentTemplate = matchCluster.logTemplateTokens;
       const newTemplateTokens = this.createTemplate(
         contentTokens,
-        matchCluster.logTemplateTokens,
+        currentTemplate,
       );
 
-      if (
-        newTemplateTokens.length === matchCluster.logTemplateTokens.length &&
-        newTemplateTokens.every(
-          (t, i) => t === matchCluster!.logTemplateTokens[i],
-        )
-      ) {
-        changeType = ChangeType.None;
-      } else {
+      let templateChanged = newTemplateTokens.length !== currentTemplate.length;
+      if (!templateChanged) {
+        for (let i = 0; i < newTemplateTokens.length; i++) {
+          if (newTemplateTokens[i] !== currentTemplate[i]) {
+            templateChanged = true;
+            break;
+          }
+        }
+      }
+
+      if (templateChanged) {
         matchCluster.logTemplateTokens = newTemplateTokens;
         changeType = ChangeType.ClusterTemplateChanged;
+      } else {
+        changeType = ChangeType.None;
       }
 
       matchCluster.size += 1;

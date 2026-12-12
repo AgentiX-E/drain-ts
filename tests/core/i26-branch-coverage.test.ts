@@ -18,7 +18,6 @@ import {
   ClusterMergePipeline,
 } from "../../src/core/ClusterMergeStrategy.js";
 import { PositionWiseSimilarity } from "../../src/core/SimilarityStrategy.js";
-import { LogCluster } from "../../src/core/LogCluster.js";
 import { AdjacentConstantFusion } from "../../src/core/TokenNormalizer.js";
 
 // ============================================================
@@ -146,11 +145,10 @@ describe("TokenNormalizer empty pipeline edge case", () => {
 
 describe("ClusterMergePipeline registerAll", () => {
   it("should register multiple strategies at once", () => {
-    const pipeline = new ClusterMergePipeline()
-      .registerAll([
-        new PositionDiffMergeStrategy(0.4),
-        new SimilarityMergeStrategy(new PositionWiseSimilarity(), 0.7),
-      ]);
+    const pipeline = new ClusterMergePipeline().registerAll([
+      new PositionDiffMergeStrategy(0.4),
+      new SimilarityMergeStrategy(new PositionWiseSimilarity(), 0.7),
+    ]);
     expect(pipeline.size).toBe(2);
   });
 });

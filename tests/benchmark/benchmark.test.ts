@@ -47,7 +47,9 @@ function runBenchmark(testCase: BenchmarkCase) {
     config: TemplateMinerConfig.from({
       simTh: 0.4,
       depth: 4,
-      maskingInstructions: testCase.useMasking ? DEFAULT_MASKING_INSTRUCTIONS : [],
+      maskingInstructions: testCase.useMasking
+        ? DEFAULT_MASKING_INSTRUCTIONS
+        : [],
     }),
   });
 
@@ -154,8 +156,8 @@ describe("Benchmark: System daemon logs", () => {
   const testCase: BenchmarkCase = {
     name: "SystemDaemon",
     useMasking: false,
-    minGA: 0.70,
-    minPTA: 0.60,
+    minGA: 0.7,
+    minPTA: 0.6,
     templates: [
       {
         template: "Started <*> service on port <*>",
@@ -196,8 +198,8 @@ describe("Benchmark: Application error logs", () => {
   const testCase: BenchmarkCase = {
     name: "AppErrors",
     useMasking: false,
-    minGA: 0.90,
-    minPTA: 0.60,
+    minGA: 0.9,
+    minPTA: 0.6,
     templates: [
       {
         template: "ERROR server module <*> - timeout after <*> ms",
@@ -231,7 +233,10 @@ describe("Benchmark: Large dataset (200 messages)", () => {
     const templates = [
       { template: "user <*> performed action <*> on resource <*>", count: 30 },
       { template: "connection from <*> port <*> established", count: 25 },
-      { template: "connection from <*> port <*> closed after <*> seconds", count: 25 },
+      {
+        template: "connection from <*> port <*> closed after <*> seconds",
+        count: 25,
+      },
       { template: "ERROR: failure in module <*> at line <*>", count: 40 },
       { template: "WARNING: resource <*> approaching limit <*>%", count: 30 },
       { template: "INFO: task <*> completed with status <*>", count: 25 },
@@ -277,10 +282,10 @@ describe("Benchmark: Large dataset (200 messages)", () => {
 
     // Deterministic Fisher-Yates shuffle using seeded PRNG (mulberry32)
     // Seed fixed to ensure reproducible benchmark results across runs.
-    let seed = 0x9E3779B9;
+    let seed = 0x9e3779b9;
     const seededRandom = (): number => {
       seed |= 0;
-      seed = (seed + 0x6D2B79F5) | 0;
+      seed = (seed + 0x6d2b79f5) | 0;
       let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -289,8 +294,8 @@ describe("Benchmark: Large dataset (200 messages)", () => {
       const j = Math.floor(seededRandom() * (i + 1));
       [logLines[i], logLines[j]] = [logLines[j]!, logLines[i]!];
     }
-    const shuffledGT: GroundTruthEntry[] = logLines.map(
-      (line) => groundTruth.find((gt) => gt.logLine === line)!,
+    const shuffledGT: GroundTruthEntry[] = logLines.map((line) =>
+      groundTruth.find((gt) => gt.logLine === line)!,
     );
 
     const startTime = performance.now();
@@ -316,9 +321,9 @@ describe("Benchmark: Large dataset (200 messages)", () => {
 
     console.log(
       `\n  Large benchmark: ${logLines.length} msgs, ` +
-      `${miner.drain.idToCluster.size} clusters, ` +
-      `${durationMs.toFixed(0)}ms ` +
-      `(${(logLines.length / (durationMs / 1000)).toFixed(0)} logs/sec)`,
+        `${miner.drain.idToCluster.size} clusters, ` +
+        `${durationMs.toFixed(0)}ms ` +
+        `(${(logLines.length / (durationMs / 1000)).toFixed(0)} logs/sec)`,
     );
 
     // Grouping: most messages should be in the correct group
@@ -343,7 +348,9 @@ describe("Benchmark: Performance", () => {
     const duration = performance.now() - start;
 
     const rate = (5000 / (duration / 1000)).toFixed(0);
-    console.log(`  Performance: 5000 msgs in ${duration.toFixed(0)}ms (${rate} logs/sec)`);
+    console.log(
+      `  Performance: 5000 msgs in ${duration.toFixed(0)}ms (${rate} logs/sec)`,
+    );
 
     // Minimum 15,000 logs/sec (sandbox-adaptive; local dev achieves 40k+)
     expect(5000 / (duration / 1000)).toBeGreaterThan(15000);
@@ -360,12 +367,16 @@ describe("Benchmark: Performance", () => {
 
     const start = performance.now();
     for (let i = 0; i < 1000; i++) {
-      miner.addLogMessage(`connection from 192.168.${i % 255}.${i % 255} port ${i % 65535}`);
+      miner.addLogMessage(
+        `connection from 192.168.${i % 255}.${i % 255} port ${i % 65535}`,
+      );
     }
     const duration = performance.now() - start;
 
     const rate = (1000 / (duration / 1000)).toFixed(0);
-    console.log(`  Masking perf: 1000 msgs in ${duration.toFixed(0)}ms (${rate} logs/sec)`);
+    console.log(
+      `  Masking perf: 1000 msgs in ${duration.toFixed(0)}ms (${rate} logs/sec)`,
+    );
 
     // Minimum 10,000 logs/sec with masking
     expect(1000 / (duration / 1000)).toBeGreaterThan(10000);

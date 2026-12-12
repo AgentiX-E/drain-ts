@@ -56,9 +56,16 @@
 export interface NormalizationResult {
   /** The normalized token sequence */
   readonly tokens: readonly string[];
-  /** Human-readable description of what was changed (for debugging) */
-  readonly changes: string[];
+  /**
+   * Human-readable description of what was changed (for debugging).
+   *
+   * Empty (and shared) when the caller passed `collectChanges: false`.
+   */
+  readonly changes: readonly string[];
 }
+
+/** Shared empty change log for the hot path (never mutated). */
+const NO_CHANGES: readonly string[] = Object.freeze([]);
 
 /**
  * Pre-clustering token normalizer.
@@ -92,11 +99,15 @@ export interface TokenNormalizer {
    *
    * @param tokens - The tokenized message
    * @param paramStr - The parameter placeholder (e.g., "<*>")
+   * @param collectChanges - Whether to populate `changes` with human-readable
+   *   descriptions. Implementations should skip building those strings when
+   *   `false`; the default is `true`.
    * @returns Normalization result with transformed tokens
    */
   normalize(
     tokens: readonly string[],
     paramStr: string,
+    collectChanges?: boolean,
   ): NormalizationResult;
 }
 
@@ -146,11 +157,12 @@ export class TokenNormalizerPipeline {
 
   /**
    * Applies all normalizers in sequence to a token sequence.
+   *
+   * @param tokens - Tokenized message.
+   * @param paramStr - Parameter placeholder.
+   * @returns Normalized tokens plus a human-readable change log.
    */
-  normalize(
-    tokens: readonly string[],
-    paramStr: string,
-  ): NormalizationResult {
+  normalize(tokens: readonly string[], paramStr: string): NormalizationResult {
     let current = tokens;
     const allChanges: string[] = [];
 
@@ -158,13 +170,33 @@ export class TokenNormalizerPipeline {
       const result = normalizer.normalize(current, paramStr);
       current = result.tokens;
       allChanges.push(
-        ...result.changes.map(
-          (c) => `[${normalizer.name}] ${c}`,
-        ),
+        ...result.changes.map((c) => `[${normalizer.name}] ${c}`),
       );
     }
 
     return { tokens: current, changes: allChanges };
+  }
+
+  /**
+   * Applies all normalizers in sequence, discarding the change log.
+   *
+   * Equivalent to `normalize()` without the per-message description strings
+   * (normalizers take a flag that suppresses building them). Used on the
+   * hot path, where the change log is never read.
+   *
+   * @param tokens - Tokenized message.
+   * @param paramStr - Parameter placeholder.
+   * @returns The normalized tokens.
+   */
+  normalizeTokens(
+    tokens: readonly string[],
+    paramStr: string,
+  ): readonly string[] {
+    let current = tokens;
+    for (const normalizer of this.normalizers) {
+      current = normalizer.normalize(current, paramStr, false).tokens;
+    }
+    return current;
   }
 
   /**
@@ -229,6 +261,7 @@ export class RegexSubstitutionNormalizer implements TokenNormalizer {
   normalize(
     tokens: readonly string[],
     paramStr: string,
+    collectChanges: boolean = true,
   ): NormalizationResult {
     const result: string[] = [];
     const changes: string[] = [];
@@ -243,9 +276,11 @@ export class RegexSubstitutionNormalizer implements TokenNormalizer {
         const before = transformed;
         transformed = transformed.replace(regex, finalReplacement);
         if (before !== transformed) {
-          changes.push(
-            `substituted "${before}" → "${transformed}" (pattern: ${regex.source})`,
-          );
+          if (collectChanges) {
+            changes.push(
+              `substituted "${before}" → "${transformed}" (pattern: ${regex.source})`,
+            );
+          }
         }
       }
       result.push(transformed);
@@ -294,6 +329,7 @@ export class RegexCollapseNormalizer implements TokenNormalizer {
   normalize(
     tokens: readonly string[],
     _paramStr: string,
+    collectChanges: boolean = true,
   ): NormalizationResult {
     const changes: string[] = [];
     let joined = tokens.join(" ");
@@ -301,17 +337,13 @@ export class RegexCollapseNormalizer implements TokenNormalizer {
     for (const { regex, replacement } of this.patterns) {
       const before = joined;
       joined = joined.replace(regex, replacement);
-      if (before !== joined) {
-        changes.push(
-          `collapsed pattern ${regex.source} → "${replacement}"`,
-        );
+      if (collectChanges && before !== joined) {
+        changes.push(`collapsed pattern ${regex.source} → "${replacement}"`);
       }
     }
 
     // Re-split, filtering empty tokens
-    const result = joined
-      .split(/\s+/)
-      .filter((t) => t.length > 0);
+    const result = joined.split(/\s+/).filter((t) => t.length > 0);
 
     return { tokens: result, changes };
   }
@@ -404,9 +436,7 @@ export class AdjacentConstantFusion implements TokenNormalizer {
     }
 
     // Need at least 2 messages of the same length to find constant pairs
-    const sameLenMessages = messages.filter(
-      (m) => m.length === dominantLength,
-    );
+    const sameLenMessages = messages.filter((m) => m.length === dominantLength);
     if (sameLenMessages.length < 2) return;
 
     this.applicableLength = dominantLength;
@@ -446,22 +476,23 @@ export class AdjacentConstantFusion implements TokenNormalizer {
   normalize(
     tokens: readonly string[],
     paramStr: string,
+    collectChanges: boolean = true,
   ): NormalizationResult {
     // No learned fusions, or wrong length — pass through
     if (
       this.fusionPositions.length === 0 ||
       tokens.length !== this.applicableLength
     ) {
-      return { tokens, changes: [] };
+      return { tokens, changes: NO_CHANGES };
     }
 
     // Build fused token sequence
     const result = [...tokens];
     const changes: string[] = [];
 
+    // Every position was learned for exactly this length, so `pos + 1` is
+    // always in range — no bounds check is needed here.
     for (const pos of this.fusionPositions) {
-      if (pos >= result.length - 1) continue;
-
       const left = result[pos]!;
       const right = result[pos + 1]!;
 
@@ -470,9 +501,11 @@ export class AdjacentConstantFusion implements TokenNormalizer {
         : `${left}${right}`;
 
       result.splice(pos, 2, fused);
-      changes.push(
-        `fused tokens[${pos}]="${left}" + tokens[${pos + 1}]="${right}" → "${fused}"`,
-      );
+      if (collectChanges) {
+        changes.push(
+          `fused tokens[${pos}]="${left}" + tokens[${pos + 1}]="${right}" → "${fused}"`,
+        );
+      }
     }
 
     return { tokens: result, changes };

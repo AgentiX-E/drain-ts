@@ -66,6 +66,11 @@ interface DatasetDescriptor {
   enableClusterMerge?: boolean;
   /** Cluster merge percent threshold. */
   clusterMergePercent?: number;
+  /** AEL-style per-token regex substitutions applied before clustering. */
+  aelRegexSubstitution?: ReadonlyArray<{
+    readonly regex: RegExp;
+    readonly replacement: string;
+  }>;
   /** Enable AEL-style diff-ratio similarity. */
   enableAELSimilarity?: boolean;
   /** Maximum diff ratio for AEL similarity. */
@@ -85,132 +90,164 @@ interface DatasetDescriptor {
 const DATASETS: DatasetDescriptor[] = [
   {
     name: "HDFS",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HDFS/HDFS_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HDFS/HDFS_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HDFS/HDFS_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HDFS/HDFS_2k.log_structured.csv",
     category: "Distributed Systems",
-    targetGA: 0.990,
-    targetPTA: 0.750,
+    targetGA: 0.99,
+    targetPTA: 0.75,
   },
   {
     name: "Hadoop",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Hadoop/Hadoop_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Hadoop/Hadoop_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Hadoop/Hadoop_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Hadoop/Hadoop_2k.log_structured.csv",
     category: "Distributed Systems",
-    targetGA: 0.940,
-    targetPTA: 0.790,
+    targetGA: 0.94,
+    targetPTA: 0.79,
   },
   {
     name: "Spark",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Spark/Spark_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Spark/Spark_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Spark/Spark_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Spark/Spark_2k.log_structured.csv",
     category: "Distributed Systems",
-    targetGA: 0.910,
-    targetPTA: 0.750,
+    targetGA: 0.91,
+    targetPTA: 0.75,
   },
   {
     name: "OpenStack",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/OpenStack/OpenStack_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/OpenStack/OpenStack_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/OpenStack/OpenStack_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/OpenStack/OpenStack_2k.log_structured.csv",
     category: "Distributed Systems",
-    targetGA: 0.950,
-    targetPTA: 0.720,
+    targetGA: 0.95,
+    targetPTA: 0.72,
     disableMasking: true,
   },
   {
     name: "Zookeeper",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Zookeeper/Zookeeper_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Zookeeper/Zookeeper_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Zookeeper/Zookeeper_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Zookeeper/Zookeeper_2k.log_structured.csv",
     category: "Distributed Systems",
-    targetGA: 0.980,
-    targetPTA: 0.800,
+    targetGA: 0.98,
+    targetPTA: 0.8,
   },
   {
     name: "BGL",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/BGL/BGL_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/BGL/BGL_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/BGL/BGL_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/BGL/BGL_2k.log_structured.csv",
     category: "Supercomputers",
-    targetGA: 0.960,
-    targetPTA: 0.820,
+    targetGA: 0.96,
+    targetPTA: 0.82,
   },
   {
     name: "HPC",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HPC/HPC_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HPC/HPC_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HPC/HPC_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HPC/HPC_2k.log_structured.csv",
     category: "Supercomputers",
-    targetGA: 0.930,
-    targetPTA: 0.850,
+    targetGA: 0.93,
+    targetPTA: 0.85,
   },
   {
     name: "Thunderbird",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Thunderbird/Thunderbird_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Thunderbird/Thunderbird_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Thunderbird/Thunderbird_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Thunderbird/Thunderbird_2k.log_structured.csv",
     category: "Supercomputers",
-    targetGA: 0.940,
-    targetPTA: 0.820,
+    targetGA: 0.94,
+    targetPTA: 0.82,
   },
   {
     name: "Linux",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Linux/Linux_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Linux/Linux_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Linux/Linux_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Linux/Linux_2k.log_structured.csv",
     category: "Operating Systems",
-    targetGA: 0.750,
-    targetPTA: 0.700,
+    targetGA: 0.75,
+    targetPTA: 0.7,
   },
   {
     name: "Mac",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Mac/Mac_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Mac/Mac_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Mac/Mac_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Mac/Mac_2k.log_structured.csv",
     category: "Operating Systems",
-    targetGA: 0.850,
-    targetPTA: 0.750,
+    targetGA: 0.85,
+    targetPTA: 0.75,
   },
   {
     name: "Apache",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Apache/Apache_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Apache/Apache_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Apache/Apache_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Apache/Apache_2k.log_structured.csv",
     category: "Server Applications",
-    targetGA: 0.990,
-    targetPTA: 0.900,
+    targetGA: 0.99,
+    targetPTA: 0.9,
   },
   {
     name: "OpenSSH",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/OpenSSH/OpenSSH_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/OpenSSH/OpenSSH_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/OpenSSH/OpenSSH_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/OpenSSH/OpenSSH_2k.log_structured.csv",
     category: "Server Applications",
-    targetGA: 0.880,
-    targetPTA: 0.800,
+    targetGA: 0.88,
+    targetPTA: 0.8,
   },
   {
     name: "Windows",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Windows/Windows_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Windows/Windows_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Windows/Windows_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Windows/Windows_2k.log_structured.csv",
     category: "Operating Systems",
-    targetGA: 0.990,
-    targetPTA: 0.850,
+    targetGA: 0.99,
+    targetPTA: 0.85,
   },
   {
     name: "Android",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Android/Android_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Android/Android_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Android/Android_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Android/Android_2k.log_structured.csv",
     category: "Mobile Systems",
-    targetGA: 0.900,
-    targetPTA: 0.710,
+    targetGA: 0.9,
+    targetPTA: 0.71,
   },
   {
     name: "HealthApp",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HealthApp/HealthApp_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HealthApp/HealthApp_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HealthApp/HealthApp_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/HealthApp/HealthApp_2k.log_structured.csv",
     category: "Mobile Systems",
-    targetGA: 0.850,
-    targetPTA: 0.750,
+    targetGA: 0.85,
+    targetPTA: 0.75,
   },
   {
     name: "Proxifier",
-    logUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Proxifier/Proxifier_2k.log",
-    groundTruthUrl: "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Proxifier/Proxifier_2k.log_structured.csv",
+    logUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Proxifier/Proxifier_2k.log",
+    groundTruthUrl:
+      "https://raw.githubusercontent.com/logpai/logparser/main/data/loghub_2k/Proxifier/Proxifier_2k.log_structured.csv",
     category: "Standalone Software",
-    targetGA: 0.700,
-    targetPTA: 0.750,
+    targetGA: 0.7,
+    targetPTA: 0.75,
     // Match Drain3 Python baseline: comma delimiter, no masking.
     // Masking causes over-generalization on Proxifier.
     // ParametrizeNumericTokens (default) handles numbers in tree routing.
@@ -431,7 +468,9 @@ interface LoghubDataset {
  * @param ds - Dataset descriptor with URLs.
  * @returns Fully parsed and aligned dataset.
  */
-async function loadLoghubDataset(ds: DatasetDescriptor): Promise<LoghubDataset> {
+async function loadLoghubDataset(
+  ds: DatasetDescriptor,
+): Promise<LoghubDataset> {
   const gtContent = await fetchUrl(ds.groundTruthUrl);
   const lines = gtContent.trim().split(/\r?\n/);
   if (lines.length < 2) {
@@ -495,9 +534,7 @@ interface BenchmarkRow {
   durationMs: number;
 }
 
-async function runDataset(
-  ds: DatasetDescriptor,
-): Promise<BenchmarkRow> {
+async function runDataset(ds: DatasetDescriptor): Promise<BenchmarkRow> {
   const { messages, groundTruth } = await loadLoghubDataset(ds);
 
   // Run drain-ts on Content messages (standard Loghub benchmark approach).

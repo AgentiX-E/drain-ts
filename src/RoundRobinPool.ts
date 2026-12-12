@@ -51,6 +51,7 @@
  * @module
  */
 
+import { cpus } from "node:os";
 import { TemplateMiner } from "./TemplateMiner.js";
 import type { TemplateMinerConfig } from "./TemplateMinerConfig.js";
 import type { AddLogResult } from "./core/types.js";
@@ -137,7 +138,11 @@ export class RoundRobinPool {
   flush(): AddLogResult[] {
     const all: AddLogResult[] = [];
     for (const [, results] of this._results) {
-      all.push(...results);
+      // `push(...results)` throws RangeError once a batch exceeds the call
+      // stack argument limit; a plain loop has no such bound.
+      for (const result of results) {
+        all.push(result);
+      }
     }
     // Clear internal buffers after flush
     this.reset();
@@ -163,8 +168,15 @@ export class RoundRobinPool {
    *
    * @returns Object with per-instance and aggregate cluster counts.
    */
-  stats(): { instanceCount: number; totalLines: number; clusterCounts: number[]; totalClusters: number } {
-    const clusterCounts = this._instances.map((inst) => inst.drain.clusters.length);
+  stats(): {
+    instanceCount: number;
+    totalLines: number;
+    clusterCounts: number[];
+    totalClusters: number;
+  } {
+    const clusterCounts = this._instances.map(
+      (inst) => inst.drain.clusters.length,
+    );
     let totalLines = 0;
     for (const [, results] of this._results) {
       totalLines += results.length;
@@ -179,13 +191,15 @@ export class RoundRobinPool {
 
   /**
    * Get CPU core count, or 1 if unavailable.
+   *
+   * Uses a static import of `node:os`: this package is ESM (`"type": "module"`),
+   * where `require` is undefined — the previous dynamic `require` always threw
+   * and the pool silently defaulted to a single instance regardless of the
+   * machine's core count.
    */
   private _cpuCount(): number {
-    try {
-      const os = require("node:os");
-      return os.cpus?.()?.length ?? 1;
-    } catch {
-      return 1;
-    }
+    // `os.cpus()` reports the logical CPUs visible to the process and returns
+    // an empty array (never throws) when they cannot be enumerated.
+    return Math.max(cpus().length, 1);
   }
 }

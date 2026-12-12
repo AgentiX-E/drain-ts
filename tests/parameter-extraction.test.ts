@@ -12,10 +12,7 @@ import { describe, it, expect } from "vitest";
 import { TemplateMiner } from "../src/TemplateMiner.js";
 import { TemplateMinerConfig } from "../src/TemplateMinerConfig.js";
 import { MaskingInstruction } from "../src/masker/MaskingInstruction.js";
-import {
-  IP_MASK,
-  NUM_MASK,
-} from "../src/masker/presets.js";
+import { IP_MASK, NUM_MASK } from "../src/masker/presets.js";
 
 function makeMiner(maskingInstructions = [IP_MASK, NUM_MASK]): TemplateMiner {
   return new TemplateMiner({
@@ -111,11 +108,7 @@ describe("extractParameters (edge cases)", () => {
 
   it("should handle template with multiple spaces in message", () => {
     const miner = makeMiner();
-    const params = miner.extractParameters(
-      "a <NUM> b",
-      "a   42   b",
-      true,
-    );
+    const params = miner.extractParameters("a <NUM> b", "a   42   b", true);
     expect(params).toEqual([{ value: "42", maskName: "NUM" }]);
   });
 });
@@ -125,27 +118,15 @@ describe("extractParameters (caching)", () => {
     const miner = makeMiner();
 
     // First call — build and cache
-    const p1 = miner.extractParameters(
-      "error <NUM>",
-      "error 42",
-      true,
-    );
+    const p1 = miner.extractParameters("error <NUM>", "error 42", true);
     expect(p1).toEqual([{ value: "42", maskName: "NUM" }]);
 
     // Second call with same template — use cache
-    const p2 = miner.extractParameters(
-      "error <NUM>",
-      "error 99",
-      true,
-    );
+    const p2 = miner.extractParameters("error <NUM>", "error 99", true);
     expect(p2).toEqual([{ value: "99", maskName: "NUM" }]);
 
     // Different exactMatching → different cache key
-    const p3 = miner.extractParameters(
-      "error <NUM>",
-      "error 99",
-      false,
-    );
+    const p3 = miner.extractParameters("error <NUM>", "error 99", false);
     expect(p3).toEqual([{ value: "99", maskName: "NUM" }]);
   });
 });
@@ -215,7 +196,11 @@ describe("extractParameters: edge case branches", () => {
     miner.addLogMessage("hello world");
     miner.addLogMessage("hello world");
     // Template with < but no > — treated as literal text
-    const params = miner.extractParameters("hello <world", "hello <world", false);
+    const params = miner.extractParameters(
+      "hello <world",
+      "hello <world",
+      false,
+    );
     expect(params).toEqual([]);
   });
 
@@ -226,7 +211,12 @@ describe("extractParameters: edge case branches", () => {
     miner.addLogMessage("user alice logged in");
     miner.addLogMessage("user bob logged in");
     // The masker.maskNames includes "*" by default
-    const params = miner.extractParameters("<*> logged <*>", "charlie logged in", true);
+    const params = miner.extractParameters(
+      "<*> logged <*>",
+      "charlie logged in",
+      true,
+    );
+    expect(params.map((p) => p.value)).toEqual(["charlie", "in"]);
   });
 
   it("should handle unknown mask name (generic wildcard fallback)", () => {
@@ -235,7 +225,7 @@ describe("extractParameters: edge case branches", () => {
     miner.addLogMessage("code BETA error");
     // "UNKNOWN" is not a registered mask name → generic wildcard
     const params = miner.extractParameters(
-      "code <UNKNOWN> error", 
+      "code <UNKNOWN> error",
       "code GAMMA error",
       true,
     );

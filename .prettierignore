@@ -1,0 +1,6 @@
+node_modules
+dist
+dist-browser
+coverage
+_site
+pnpm-lock.yaml

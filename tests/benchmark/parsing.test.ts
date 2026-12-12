@@ -173,9 +173,7 @@ describe("PTA (Parsing Template Accuracy)", () => {
         templateId: 1,
       },
     ];
-    const parsed = [
-      { clusterId: 1, templateTokens: ["start", "<*>", "end"] },
-    ];
+    const parsed = [{ clusterId: 1, templateTokens: ["start", "<*>", "end"] }];
     const pta = computePTA(groundTruth, parsed);
     expect(pta).toBeCloseTo(1.0, 4);
   });
@@ -232,9 +230,7 @@ describe("PTA (Parsing Template Accuracy)", () => {
         templateId: 1,
       },
     ];
-    const parsed = [
-      { clusterId: 1, templateTokens: ["X", "Y", "Z", "W"] },
-    ];
+    const parsed = [{ clusterId: 1, templateTokens: ["X", "Y", "Z", "W"] }];
     const pta = computePTA(groundTruth, parsed);
     // No length-matched cluster → 0 correct / 0 total → 0
     expect(pta).toBe(0);
@@ -284,10 +280,7 @@ function computeGA(groundTruth: GTEntry[], parsed: PEntry[]): number {
 
 function computePTA(groundTruth: GTEntry[], parsed: PEntry[]): number {
   if (groundTruth.length === 0) return 1.0;
-  const gtTemplateToInfo = new Map<
-    number,
-    { tokens: string[] }
-  >();
+  const gtTemplateToInfo = new Map<number, { tokens: string[] }>();
   for (let i = 0; i < groundTruth.length; i++) {
     const gtId = groundTruth[i]!.templateId;
     if (!gtTemplateToInfo.has(gtId)) {

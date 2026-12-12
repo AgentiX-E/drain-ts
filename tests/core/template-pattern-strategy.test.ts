@@ -142,22 +142,14 @@ describe("AffixPreservingStrategy", () => {
     });
 
     it("should parameterize prefix-only pattern", () => {
-      const result = strategy.tryParameterize(
-        "user123",
-        "user456",
-        "<*>",
-      );
+      const result = strategy.tryParameterize("user123", "user456", "<*>");
       expect(result).not.toBeNull();
       expect(result!.templateToken).toBe("user<*>");
       expect(result!.extractedParams).toEqual(["123", "456"]);
     });
 
     it("should parameterize suffix-only pattern", () => {
-      const result = strategy.tryParameterize(
-        "123end",
-        "456end",
-        "<*>",
-      );
+      const result = strategy.tryParameterize("123end", "456end", "<*>");
       expect(result).not.toBeNull();
       expect(result!.templateToken).toBe("<*>end");
       expect(result!.extractedParams).toEqual(["123", "456"]);
@@ -224,11 +216,7 @@ describe("AffixPreservingStrategy", () => {
     });
 
     it("should handle numbers in middle", () => {
-      const result = strategy.tryParameterize(
-        "id0001",
-        "id9999",
-        "<*>",
-      );
+      const result = strategy.tryParameterize("id0001", "id9999", "<*>");
       expect(result).not.toBeNull();
       expect(result!.templateToken).toBe("id<*>");
     });
@@ -246,11 +234,7 @@ describe("AffixPreservingStrategy", () => {
     it("should return null when confidence is below threshold", () => {
       // Create strategy with high minConfidence
       const strictStrategy = new AffixPreservingStrategy(2, 0.99);
-      const result = strictStrategy.tryParameterize(
-        "ab1cd",
-        "ab2cd",
-        "<*>",
-      );
+      const result = strictStrategy.tryParameterize("ab1cd", "ab2cd", "<*>");
       // Confidence = 0.6 + (4/5) * 0.3 = 0.84 < 0.99
       expect(result).toBeNull();
     });
@@ -258,11 +242,7 @@ describe("AffixPreservingStrategy", () => {
     it("should return null when middles are identical after affix extraction", () => {
       // This tests the edge case where prefix+suffix covers the entire token
       // and the extracted middles are the same
-      const result = strategy.tryParameterize(
-        "abc",
-        "abc",
-        "<*>",
-      );
+      const result = strategy.tryParameterize("abc", "abc", "<*>");
       expect(result).toBeNull(); // identical tokens, handled by exact match
     });
   });
@@ -282,11 +262,7 @@ describe("RegexParameterizationStrategy", () => {
   const strategy = new RegexParameterizationStrategy([datePattern]);
 
   it("should parameterize date patterns", () => {
-    const result = strategy.tryParameterize(
-      "2024-01-15",
-      "2024-12-31",
-      "<*>",
-    );
+    const result = strategy.tryParameterize("2024-01-15", "2024-12-31", "<*>");
     expect(result).not.toBeNull();
     expect(result!.templateToken).toBe("<*>-<*>-<*>");
     expect(result!.extractedParams).toEqual([
@@ -311,11 +287,7 @@ describe("RegexParameterizationStrategy", () => {
   });
 
   it("should return null when captured groups are identical", () => {
-    const result = strategy.tryParameterize(
-      "2024-01-15",
-      "2024-01-15",
-      "<*>",
-    );
+    const result = strategy.tryParameterize("2024-01-15", "2024-01-15", "<*>");
     expect(result).toBeNull();
   });
 
@@ -527,8 +499,30 @@ describe("Drain.createTemplate Integration", () => {
 
     // Simulate Proxifier log processing
     const template1 = drain.createTemplate(
-      ["proxy.cse.cuhk.edu.hk:5070", "close,", "0", "bytes", "sent,", "0", "bytes", "received,", "lifetime", "00:01"],
-      ["proxy.cse.cuhk.edu.hk:5070", "close,", "403", "bytes", "sent,", "426", "bytes", "received,", "lifetime", "<1"],
+      [
+        "proxy.cse.cuhk.edu.hk:5070",
+        "close,",
+        "0",
+        "bytes",
+        "sent,",
+        "0",
+        "bytes",
+        "received,",
+        "lifetime",
+        "00:01",
+      ],
+      [
+        "proxy.cse.cuhk.edu.hk:5070",
+        "close,",
+        "403",
+        "bytes",
+        "sent,",
+        "426",
+        "bytes",
+        "received,",
+        "lifetime",
+        "<1",
+      ],
     );
 
     // With affix-preserving, "bytes" + "sent," should become "bytes<*>sent,"
@@ -538,9 +532,9 @@ describe("Drain.createTemplate Integration", () => {
 
   it("should throw on length mismatch", () => {
     const drain = new Drain();
-    expect(() =>
-      drain.createTemplate(["a", "b"], ["a"]),
-    ).toThrow("sequence length mismatch");
+    expect(() => drain.createTemplate(["a", "b"], ["a"])).toThrow(
+      "sequence length mismatch",
+    );
   });
 });
 
@@ -563,10 +557,7 @@ describe("Edge Cases", () => {
 
   it("should handle unicode characters", () => {
     const drain = new Drain({ enableAffixPreserving: true });
-    const template = drain.createTemplate(
-      ["用户123登录"],
-      ["用户456登录"],
-    );
+    const template = drain.createTemplate(["用户123登录"], ["用户456登录"]);
     expect([...template]).toEqual(["用户<*>登录"]);
   });
 
@@ -581,10 +572,7 @@ describe("Edge Cases", () => {
 
   it("should handle special regex characters in tokens", () => {
     const drain = new Drain({ enableAffixPreserving: true });
-    const template = drain.createTemplate(
-      ["file[1].log"],
-      ["file[2].log"],
-    );
+    const template = drain.createTemplate(["file[1].log"], ["file[2].log"]);
     expect([...template]).toEqual(["file[<*>].log"]);
   });
 });
@@ -599,9 +587,21 @@ describe("Drain3 Compatibility Regression", () => {
 
     const testCases: Array<[string[], string[], string[]]> = [
       // [seq1, seq2, expected]
-      [["a", "b", "c"], ["a", "b", "c"], ["a", "b", "c"]],
-      [["a", "b", "c"], ["a", "x", "c"], ["a", "<*>", "c"]],
-      [["a", "b"], ["x", "y"], ["<*>", "<*>"]],
+      [
+        ["a", "b", "c"],
+        ["a", "b", "c"],
+        ["a", "b", "c"],
+      ],
+      [
+        ["a", "b", "c"],
+        ["a", "x", "c"],
+        ["a", "<*>", "c"],
+      ],
+      [
+        ["a", "b"],
+        ["x", "y"],
+        ["<*>", "<*>"],
+      ],
       [[], [], []],
       [["single"], ["single"], ["single"]],
       [["single"], ["other"], ["<*>"]],

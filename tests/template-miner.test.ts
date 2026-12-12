@@ -5,7 +5,10 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { TemplateMiner, type PersistenceHandler } from "../src/TemplateMiner.js";
+import {
+  TemplateMiner,
+  type PersistenceHandler,
+} from "../src/TemplateMiner.js";
 import { TemplateMinerConfig } from "../src/TemplateMinerConfig.js";
 import { ChangeType } from "../src/core/types.js";
 import {
@@ -14,7 +17,9 @@ import {
 } from "../src/masker/presets.js";
 import { MaskingInstruction } from "../src/masker/MaskingInstruction.js";
 
-function makeMiner(overrides: Partial<TemplateMinerConfig> = {}): TemplateMiner {
+function makeMiner(
+  overrides: Partial<TemplateMinerConfig> = {},
+): TemplateMiner {
   return new TemplateMiner({
     config: TemplateMinerConfig.from(overrides),
   });
@@ -210,9 +215,7 @@ describe("TemplateMiner", () => {
     expect(minerB.drain.idToCluster.size).toBe(1);
 
     // Should be able to classify without training
-    const result = minerB.match(
-      "connection from 172.16.0.1 port 3000",
-    );
+    const result = minerB.match("connection from 172.16.0.1 port 3000");
     expect(result).not.toBeNull();
   });
 
@@ -275,94 +278,94 @@ describe("TemplateMinerConfig", () => {
   });
 });
 
-  it("should handle async persistence save failure gracefully", () => {
-    const handler: PersistenceHandler = {
-      saveState(_state: Uint8Array): Promise<void> {
-        return Promise.reject(new Error("Simulated persistence failure"));
-      },
-      loadState(): null {
-        return null;
-      },
-    };
+it("should handle async persistence save failure gracefully", () => {
+  const handler: PersistenceHandler = {
+    saveState(_state: Uint8Array): Promise<void> {
+      return Promise.reject(new Error("Simulated persistence failure"));
+    },
+    loadState(): null {
+      return null;
+    },
+  };
 
-    const miner = new TemplateMiner({ persistenceHandler: handler });
-    // Should not throw — error is caught in Promise.catch
-    expect(() => miner.addLogMessage("test message")).not.toThrow();
+  const miner = new TemplateMiner({ persistenceHandler: handler });
+  // Should not throw — error is caught in Promise.catch
+  expect(() => miner.addLogMessage("test message")).not.toThrow();
+});
+
+it("should handle async persistence load failure gracefully", async () => {
+  const handler: PersistenceHandler = {
+    saveState(_state: Uint8Array): void {
+      // sync, no error
+    },
+    loadState(): Promise<Uint8Array | null> {
+      return Promise.reject(new Error("Simulated load failure"));
+    },
+  };
+
+  // Use create() factory — it awaits initPromise which catches the rejection
+  const miner = await TemplateMiner.create({ persistenceHandler: handler });
+  // Should not throw — rejection was caught by initPromise handler
+  expect(miner.drain.clustersCounter).toBe(0);
+});
+
+it("should invoke onError callback on async persistence failure", async () => {
+  const errors: string[] = [];
+  const handler: PersistenceHandler = {
+    saveState(_state: Uint8Array): Promise<void> {
+      return Promise.reject(new Error("Save failed"));
+    },
+    loadState(): null {
+      return null;
+    },
+  };
+
+  const config = TemplateMinerConfig.from({
+    onError: (context, err) => {
+      errors.push(`${context}: ${err.message}`);
+    },
+  });
+  const miner = new TemplateMiner({ config, persistenceHandler: handler });
+
+  // Trigger save which will fail asynchronously
+  miner.addLogMessage("test");
+
+  // Wait for async rejection to be caught
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(errors.length).toBeGreaterThanOrEqual(1);
+  expect(errors.some((e) => e.includes("saveState"))).toBe(true);
+  expect(errors.some((e) => e.includes("Save failed"))).toBe(true);
+});
+
+it("should invoke onError callback on async load failure", async () => {
+  const errors: string[] = [];
+  const handler: PersistenceHandler = {
+    saveState(_state: Uint8Array): void {},
+    loadState(): Promise<Uint8Array | null> {
+      return Promise.reject(new Error("Load failed"));
+    },
+  };
+
+  const config = TemplateMinerConfig.from({
+    onError: (context, err) => {
+      errors.push(`${context}: ${err.message}`);
+    },
   });
 
-  it("should handle async persistence load failure gracefully", async () => {
-    const handler: PersistenceHandler = {
-      saveState(_state: Uint8Array): void {
-        // sync, no error
-      },
-      loadState(): Promise<Uint8Array | null> {
-        return Promise.reject(new Error("Simulated load failure"));
-      },
-    };
-
-    // Use create() factory — it awaits initPromise which catches the rejection
-    const miner = await TemplateMiner.create({ persistenceHandler: handler });
-    // Should not throw — rejection was caught by initPromise handler
-    expect(miner.drain.clustersCounter).toBe(0);
+  // Use factory to properly await initPromise
+  const miner = await TemplateMiner.create({
+    config,
+    persistenceHandler: handler,
   });
 
-  it("should invoke onError callback on async persistence failure", async () => {
-    const errors: string[] = [];
-    const handler: PersistenceHandler = {
-      saveState(_state: Uint8Array): Promise<void> {
-        return Promise.reject(new Error("Save failed"));
-      },
-      loadState(): null {
-        return null;
-      },
-    };
-
-    const config = TemplateMinerConfig.from({
-      onError: (context, err) => {
-        errors.push(`${context}: ${err.message}`);
-      },
-    });
-    const miner = new TemplateMiner({ config, persistenceHandler: handler });
-    
-    // Trigger save which will fail asynchronously
-    miner.addLogMessage("test");
-    
-    // Wait for async rejection to be caught
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    
-    expect(errors.length).toBeGreaterThanOrEqual(1);
-    expect(errors.some((e) => e.includes("saveState"))).toBe(true);
-    expect(errors.some((e) => e.includes("Save failed"))).toBe(true);
-  });
-
-  it("should invoke onError callback on async load failure", async () => {
-    const errors: string[] = [];
-    const handler: PersistenceHandler = {
-      saveState(_state: Uint8Array): void {},
-      loadState(): Promise<Uint8Array | null> {
-        return Promise.reject(new Error("Load failed"));
-      },
-    };
-
-    const config = TemplateMinerConfig.from({
-      onError: (context, err) => {
-        errors.push(`${context}: ${err.message}`);
-      },
-    });
-
-    // Use factory to properly await initPromise
-    const miner = await TemplateMiner.create({
-      config,
-      persistenceHandler: handler,
-    });
-
-    // Should have caught the load error via onError
-    expect(errors.length).toBe(1);
-    expect(errors[0]).toContain("loadState");
-    expect(errors[0]).toContain("Load failed");
-    // Model should be empty since load failed
-    expect(miner.drain.clustersCounter).toBe(0);
-  });
+  // Should have caught the load error via onError
+  expect(errors.length).toBe(1);
+  expect(errors[0]).toContain("loadState");
+  expect(errors[0]).toContain("Load failed");
+  // Model should be empty since load failed
+  expect(miner.drain.clustersCounter).toBe(0);
+});
 
 describe("getParameterList (deprecated compat)", () => {
   it("should extract parameter values via getParameterList", () => {
@@ -380,12 +383,24 @@ describe("getParameterList (deprecated compat)", () => {
 describe("TemplateMiner: async persistence success", () => {
   it("should load state from async handler successfully (L174)", async () => {
     const encoder = new TextEncoder();
-    const snapshot = encoder.encode(JSON.stringify({
-      clusters: [{ cluster_id: 1, log_template_tokens: ["hello", "<*>", "world"], size: 2 }]
-    }));
+    const snapshot = encoder.encode(
+      JSON.stringify({
+        clusters: [
+          {
+            cluster_id: 1,
+            log_template_tokens: ["hello", "<*>", "world"],
+            size: 2,
+          },
+        ],
+      }),
+    );
     const handler = {
-      saveState(_s: Uint8Array): Promise<void> { return Promise.resolve(); },
-      loadState(): Promise<Uint8Array | null> { return Promise.resolve(snapshot); },
+      saveState(_s: Uint8Array): Promise<void> {
+        return Promise.resolve();
+      },
+      loadState(): Promise<Uint8Array | null> {
+        return Promise.resolve(snapshot);
+      },
     };
     const miner = await TemplateMiner.create({ persistenceHandler: handler });
     const result = miner.addLogMessage("hello test world");

@@ -66,7 +66,9 @@ describe("TemplateMinerConfig.fromIni", () => {
   });
 
   it("should handle engine selection", () => {
-    const c = TemplateMinerConfig.fromIni("[DRAIN]\nengine = JaccardDrain\nsim_th = 0.6\n");
+    const c = TemplateMinerConfig.fromIni(
+      "[DRAIN]\nengine = JaccardDrain\nsim_th = 0.6\n",
+    );
     expect(c.engine).toBe("JaccardDrain");
     expect(c.simTh).toBe(0.6);
   });
@@ -77,7 +79,9 @@ describe("TemplateMinerConfig.fromIni", () => {
   });
 
   it("should handle comments and empty lines", () => {
-    const c = TemplateMinerConfig.fromIni("# Comment\n[DRAIN]\n; Comment\nsim_th = 0.3\n");
+    const c = TemplateMinerConfig.fromIni(
+      "# Comment\n[DRAIN]\n; Comment\nsim_th = 0.3\n",
+    );
     expect(c.simTh).toBe(0.3);
   });
 
