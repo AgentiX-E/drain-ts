@@ -12,7 +12,7 @@
   <!-- Open Graph / Social -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="drain-ts — TypeScript/Node.js Drain Log Template Miner">
-  <meta property="og:description" content="1:1 TypeScript port of the official Python Drain3. Stream log parsing with fixed-depth prefix tree clustering. Zero dependencies. 98%+ test coverage.">
+  <meta property="og:description" content="1:1 TypeScript port of the official Python Drain3. Stream log parsing with fixed-depth prefix tree clustering. Zero dependencies. 100% test coverage.">
   <meta property="og:url" content="https://agentix-e.github.io/drain-ts/">
   <meta property="og:site_name" content="drain-ts">
   <meta property="og:image" content="https://opengraph.githubassets.com/1/AgentiX-E/drain-ts">
@@ -33,7 +33,7 @@
     "codeRepository": "https://github.com/AgentiX-E/drain-ts",
     "author": { "@type": "Person", "name": "Lambertyan" },
     "license": "https://opensource.org/licenses/MIT",
-    "version": "1.1.0",
+    "version": "1.1.2",
     "keywords": "log-parsing,template-mining,drain-algorithm,typescript,nodejs,observability",
     "applicationCategory": "Developer Tools",
     "operatingSystem": "Node.js, Deno, Bun, Browser",
@@ -201,11 +201,11 @@ const miner = new TemplateMiner({
       <h2>Quality</h2>
       <table>
         <tr><th>Metric</th><th>Value</th></tr>
-        <tr><td>Tests</td><td>548 (unit + integration + benchmark)</td></tr>
-        <tr><td>Coverage</td><td><a href="./coverage-report/">View full report →</a></td></tr>
+        <tr><td>Tests</td><td>688 (unit + integration + benchmark)</td></tr>
+        <tr><td>Coverage</td><td>100% statements · branches · functions · lines — <a href="./coverage-report/">full report →</a></td></tr>
         <tr><td>Benchmark</td><td><a href="./benchmark-report/">Loghub 2k — 16 datasets →</a></td></tr>
         <tr><td>TypeScript</td><td>Strict mode, zero errors</td></tr>
-        <tr><td>Throughput</td><td>~420,000 logs/sec (Node 22)</td></tr>
+        <tr><td>Throughput</td><td>120k–380k logs/sec across the Loghub-2k suite (Node 22)</td></tr>
       </table>
     </div>
 
