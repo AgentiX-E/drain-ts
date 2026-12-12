@@ -6,12 +6,12 @@ on:
       dataset:
         required: true
         type: string
-        description: 'Dataset name (e.g. Proxifier, HDFS, Spark)'
+        description: "Dataset name (e.g. Proxifier, HDFS, Spark)"
       zenodo_id:
         required: false
         type: string
-        default: '8275861'
-        description: 'Zenodo record ID'
+        default: "8275861"
+        description: "Zenodo record ID"
 
 jobs:
   benchmark:
@@ -20,12 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'pnpm'
+          node-version: "22"
+          cache: "pnpm"
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
@@ -39,7 +37,7 @@ jobs:
 
       - name: Run full benchmark
         run: |
-          NODE_OPTIONS="--max-old-space-size=12288" npx tsx benchmark/run-full.ts ${{ inputs.dataset }} \
+          NODE_OPTIONS="--max-old-space-size=12288" pnpm exec tsx benchmark/run-full.ts ${{ inputs.dataset }} \
             --data-dir /tmp/datasets/${{ inputs.dataset }} \
             2>&1 | tee /tmp/bench-${{ inputs.dataset }}.txt
 

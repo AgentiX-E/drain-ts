@@ -4,26 +4,28 @@ on:
   workflow_call:
     inputs:
       node_version:
-        description: 'Node.js version for build and lint'
+        description: "Node.js version for build and lint"
         type: string
-        default: '22'
+        default: "22"
 
 jobs:
   lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node_version }}
-          cache: 'pnpm'
+          cache: "pnpm"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint 2>/dev/null || echo "[lint] skipping"
-      - run: pnpm format:check 2>/dev/null || echo "[format] skipping"
+      # Blocking gates. These used to be wrapped in `|| echo skipping`, which
+      # meant a failing lint or format check could never fail CI.
+      - run: pnpm lint
+      - run: pnpm format:check
+      - name: Dependency audit
+        run: pnpm audit --audit-level=high
 
   typecheck:
     runs-on: ubuntu-latest
@@ -31,13 +33,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node_version }}
-          cache: 'pnpm'
+          cache: "pnpm"
       - run: pnpm install --frozen-lockfile
+      # Covers src/, tests/ and benchmark/ (via tsconfig.tests.json).
       - run: pnpm typecheck
 
   build:
@@ -46,12 +47,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node_version }}
-          cache: 'pnpm'
+          cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
 
@@ -62,12 +61,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node_version }}
-          cache: 'pnpm'
+          cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm test:coverage
@@ -75,7 +72,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-report
+          # Artifact names are unique per workflow run, so the Node matrix jobs
+          # must not share a name — upload-artifact@v4 fails on duplicates.
+          name: coverage-report-node${{ inputs.node_version }}
           path: coverage/
           retention-days: 7
 
@@ -86,26 +85,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node_version }}
-          cache: 'pnpm'
+          cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - name: Run Loghub-2k benchmark
         run: |
-          npx tsx benchmark/run.ts --all 2>&1 | tee /tmp/bench-2k.txt
+          pnpm exec tsx benchmark/run.ts --all 2>&1 | tee /tmp/bench-2k.txt
           if ! grep -q "ALL TARGETS MET" /tmp/bench-2k.txt; then
-            echo "❌ Benchmark failed!"
+            echo "❌ Benchmark targets not met"
             exit 1
           fi
       - name: Upload benchmark report (2k)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: benchmark-2k-report
+          name: benchmark-2k-report-node${{ inputs.node_version }}
           path: /tmp/bench-2k.txt
           retention-days: 7
 
@@ -116,17 +113,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node_version }}
-          cache: 'pnpm'
+          cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - name: Run Loghub-2.0 full benchmark (smoke)
         run: |
-          npx tsx benchmark/run-full.ts --smoke 2>&1 | tee /tmp/bench-full.txt
+          pnpm exec tsx benchmark/run-full.ts --smoke 2>&1 | tee /tmp/bench-full.txt
           if ! grep -q "ALL TARGETS MET" /tmp/bench-full.txt; then
             echo "❌ Full benchmark smoke test failed!"
             exit 1

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       datasets:
-        description: 'Dataset filter (all, or comma-separated list like Proxifier,Apache,HDFS)'
+        description: "Dataset filter (all, or comma-separated list like Proxifier,Apache,HDFS)"
         required: false
-        default: 'all'
+        default: "all"
         type: string
 
 permissions:
@@ -101,8 +101,23 @@ jobs:
     with:
       dataset: Thunderbird
 
+  # ─── Datasets added to the matrix ────────────────────────────
+  # Windows and Android were defined in benchmark/run-full.ts but missing here,
+  # so they were never measured by the full benchmark.
+  Windows:
+    if: contains(inputs.datasets, 'all') || contains(inputs.datasets, 'Windows')
+    uses: ./.github/workflows/_benchmark-full.yml
+    with:
+      dataset: Windows
+
+  Android:
+    if: contains(inputs.datasets, 'all') || contains(inputs.datasets, 'Android')
+    uses: ./.github/workflows/_benchmark-full.yml
+    with:
+      dataset: Android
+
   # ══════════════════════════════════════════════════════════════════
   # No report job. CI deploy-pages in ci.yml aggregates all results
   # via gh run download for each benchmark-full-<dataset> artifact.
-  # This keeps benchmark-full.yml simple: 14 independent parallel jobs.
+  # This keeps benchmark-full.yml simple: 16 independent parallel jobs.
   # ══════════════════════════════════════════════════════════════════
